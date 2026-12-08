@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atom companion face</title>
+<style>
+  :root { --ink:#20303a; --cream:#f4ecd8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Century Gothic","Futura",system-ui,sans-serif;
+    background:#e9e1cc; color:var(--ink); display:flex; min-height:100vh; }
+  .wrap { margin:auto; display:flex; gap:32px; flex-wrap:wrap; align-items:center;
+    justify-content:center; padding:28px; }
+  .stage { background:radial-gradient(circle at 50% 42%, #fff 0, var(--cream) 62%, #e7dcc2 100%);
+    border-radius:24px; padding:18px; box-shadow:0 10px 40px rgba(0,0,0,.18); }
+  .panel { min-width:260px; max-width:330px; }
+  h1 { font-size:20px; letter-spacing:.14em; text-transform:uppercase; margin:0 0 4px; }
+  .sub { margin:0 0 18px; font-size:12px; opacity:.6; letter-spacing:.06em; }
+  fieldset { border:2px solid var(--ink); border-radius:12px; margin:0 0 16px; padding:8px 12px; }
+  legend { padding:0 8px; font-size:11px; letter-spacing:.16em; text-transform:uppercase; }
+  label { display:flex; align-items:center; gap:8px; font-size:14px; padding:4px 0; cursor:pointer; }
+  input[type=checkbox] { width:16px; height:16px; accent-color:#d7263d; }
+  .readout { font-size:13px; line-height:1.6; background:var(--cream); border-radius:10px; padding:10px 12px; }
+  .chip { display:inline-block; padding:1px 8px; border-radius:999px; background:var(--ink);
+    color:var(--cream); font-size:11px; margin:2px 3px 0 0; }
+  @keyframes orbit { from { offset-distance:0%; } to { offset-distance:100%; } }
+  @keyframes halo { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+  .electron { offset-path: path('M58,150 a92,34 0 1,0 184,0 a92,34 0 1,0 -184,0'); }
+  .spin { animation: orbit var(--dur,14s) linear infinite; }
+  .halo { animation: halo 1.4s ease-in-out infinite; }
+  body.reduced .spin { animation:none !important; offset-distance:12%; }
+  body.reduced .halo { animation:none !important; opacity:.9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <svg id="atom" width="340" height="340" viewBox="0 0 300 300" role="img" aria-label="Atom companion face">
+      <g id="ring"></g>
+      <g id="orbits"></g>
+      <circle cx="150" cy="150" r="30" fill="#f4ecd8" stroke="#20303a" stroke-width="3"/>
+      <g id="face"></g>
+      <circle id="haloRing" cx="150" cy="150" r="46" fill="none" stroke="#d7263d" stroke-width="5" class="halo" style="display:none"/>
+      <g id="banner" style="display:none">
+        <rect x="68" y="250" width="164" height="26" rx="13" fill="#d7263d"/>
+        <text x="150" y="268" text-anchor="middle" fill="#f4ecd8" font-size="13" letter-spacing="2">PRESS TO STOP</text>
+      </g>
+      <text id="timer" x="150" y="34" text-anchor="middle" font-size="13" fill="#d7263d" style="display:none">REC 00:00</text>
+    </svg>
+  </div>
+  <div class="panel">
+    <h1>Atom companion</h1>
+    <p class="sub">Face_State preview &middot; Requirements 17 &amp; 24</p>
+    <fieldset><legend>Conditions</legend><div id="controls"></div></fieldset>
+    <fieldset><legend>Render</legend>
+      <label><input type="checkbox" id="reduced"> Reduced motion</label>
+    </fieldset>
+    <div class="readout" id="readout"></div>
+  </div>
+</div>
+<script type="module">
+import { STATES, BY_ID, NUM_LEDS, selectPrimary, visibleOverlays, badges, ledPlan } from "../face-model.mjs";
+const NS = "http://www.w3.org/2000/svg";
+const el = (t) => document.createElementNS(NS, t);
+
+const ring = document.getElementById("ring");
+for (let i = 0; i < NUM_LEDS; i++) {
+  const a = (-90 + i * 360 / NUM_LEDS) * Math.PI / 180;
+  const c = el("circle");
+  c.setAttribute("cx", 150 + 128 * Math.cos(a));
+  c.setAttribute("cy", 150 + 128 * Math.sin(a));
+  c.setAttribute("r", 7); c.setAttribute("id", "led" + i);
+  c.setAttribute("stroke", "#20303a"); c.setAttribute("stroke-width", "1.3");
+  ring.appendChild(c);
+}
+
+const orbits = document.getElementById("orbits");
+[0, 60, 120].forEach((deg, i) => {
+  const g = el("g"); g.setAttribute("transform", `rotate(${deg} 150 150)`);
+  const e = el("ellipse");
+  e.setAttribute("cx", 150); e.setAttribute("cy", 150);
+  e.setAttribute("rx", 92); e.setAttribute("ry", 34);
+  e.setAttribute("fill", "none"); e.setAttribute("stroke", "#35506b"); e.setAttribute("stroke-width", "2.5");
+  g.appendChild(e);
+  const dot = el("circle"); dot.setAttribute("r", 6); dot.setAttribute("class", "electron spin"); dot.id = "e" + i;
+  g.appendChild(dot); orbits.appendChild(g);
+});
+
+const controls = document.getElementById("controls");
+for (const s of STATES.filter((s) => s.cond)) {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" value="${s.cond}"> ${s.label}`;
+  controls.appendChild(l);
+}
+function faceMarkup(n) {
+  const eye = (cx) => {
+    if (n.eyes === "closed") return `<line x1="${cx-6}" y1="145" x2="${cx+6}" y2="145" stroke="#20303a" stroke-width="2.5" stroke-linecap="round"/>`;
+    const ry = n.eyes === "wide" ? 6 : (n.eyes === "narrow" ? 2 : 4.5);
+    const py = n.eyes === "up" ? 141 : 144;
+    return `<ellipse cx="${cx}" cy="144" rx="4.5" ry="${ry}" fill="#fff" stroke="#20303a" stroke-width="1.2"/><circle cx="${cx}" cy="${py}" r="2" fill="#20303a"/>`;
+  };
+  const brow = n.brow === "flat" ? "" : (n.brow === "raise"
+    ? `<path d="M132,134 q6,-4 12,0 M156,134 q6,-4 12,0" stroke="#20303a" stroke-width="2" fill="none" stroke-linecap="round"/>`
+    : `<path d="M132,136 q6,3 12,0 M156,136 q6,3 12,0" stroke="#20303a" stroke-width="2" fill="none" stroke-linecap="round"/>`);
+  let mouth;
+  switch (n.mouth) {
+    case "smile": mouth = `<path d="M140,160 q10,10 20,0" stroke="#20303a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; break;
+    case "frown": mouth = `<path d="M140,164 q10,-10 20,0" stroke="#20303a" stroke-width="2.5" fill="none" stroke-linecap="round"/>`; break;
+    case "o": mouth = `<circle cx="150" cy="162" r="5" fill="none" stroke="#20303a" stroke-width="2.5"/>`; break;
+    case "zzz": mouth = `<text x="166" y="138" font-size="12" fill="#20303a">z</text><line x1="143" y1="162" x2="157" y2="162" stroke="#20303a" stroke-width="2.5" stroke-linecap="round"/>`; break;
+    default: mouth = `<line x1="143" y1="162" x2="157" y2="162" stroke="#20303a" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  return brow + eye(138) + eye(162) + mouth;
+}
+
+const readout = document.getElementById("readout");
+function render() {
+  const active = new Set([...document.querySelectorAll("#controls input:checked")].map((i) => i.value));
+  const reduced = document.getElementById("reduced").checked;
+  document.body.classList.toggle("reduced", reduced);
+  const primary = selectPrimary(active);
+  const ov = visibleOverlays(active);
+  const bdg = badges(active);
+  const plan = ledPlan(active);
+
+  document.getElementById("face").innerHTML = faceMarkup(primary.nucleus);
+  const dur = (!reduced && primary.orbitSeconds) ? primary.orbitSeconds + "s" : null;
+  for (let i = 0; i < 3; i++) {
+    const dot = document.getElementById("e" + i);
+    dot.style.setProperty("--dur", dur || "0s");
+    dot.style.animationPlayState = dur ? "running" : "paused";
+    dot.setAttribute("fill", plan.mode === "single" ? plan.color : "#20303a");
+  }
+  for (let i = 0; i < NUM_LEDS; i++) {
+    const led = document.getElementById("led" + i);
+    let on = false, col = "#d9cfb4";
+    if (plan.mode === "single") { if (plan.segments.includes(i)) { on = true; col = plan.color; } }
+    else { for (const arc of plan.arcs) if (arc.segments.includes(i)) { on = true; col = arc.color; } }
+    led.setAttribute("fill", on ? col : "#d9cfb4");
+    led.setAttribute("opacity", on ? "1" : "0.45");
+  }
+  document.getElementById("haloRing").style.display = ov.recording ? "" : "none";
+  document.getElementById("timer").style.display = ov.recording ? "" : "none";
+  document.getElementById("banner").style.display = ov.pressToStop ? "" : "none";
+  readout.innerHTML = `<b>Primary:</b> ${primary.label}<br>`
+    + `<b>Overlays:</b> ${[ov.recording ? "recording halo" : null, ov.pressToStop ? "PRESS TO STOP" : null].filter(Boolean).join(", ") || "none"}<br>`
+    + `<b>Badges:</b> ${bdg.length ? bdg.map((id) => `<span class="chip">${BY_ID[id].label}</span>`).join("") : "none"}<br>`
+    + `<b>LED ring:</b> ${plan.mode === "split" ? "split &mdash; recording + UI_Navigator arcs" : primary.label}`;
+}
+document.getElementById("controls").addEventListener("change", render);
+document.getElementById("reduced").addEventListener("change", render);
+let t = 0;
+setInterval(() => { t = (t + 1) % 6000; const m = String(Math.floor(t / 60)).padStart(2, "0"); const s = String(t % 60).padStart(2, "0"); document.getElementById("timer").textContent = `REC ${m}:${s}`; }, 1000);
+render();
+</script>
+</body>
+</html>

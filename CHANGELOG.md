@@ -8,6 +8,11 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Companion face (visual, Slice F start)** at `firmware/face/`: the 1950s
+  Atom_Avatar and all eight Face_States as a live browser preview
+  (`node firmware/face/serve.mjs`), driven by a canonical `face-model.mjs` that is
+  the single source of truth for Requirements 17 and 24. Node-tested (design
+  Property 21). Feeds tasks 3.20, 12.4, and 12.5. (VIS-1)
 - **Implementation plan** at `.kiro/specs/atom-assistant/tasks.md`: 15 tasks over 100
   sub-tasks, ordered by the design build plan (Phase 0 spikes, Phase 1 approval-gate
   walking skeleton, Phase 2 foundation, Phase 3 vertical slices A-I). All 24

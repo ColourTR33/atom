@@ -21,6 +21,7 @@ Full implementation plan: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 s
 
 | ID | Item | Status | Notes |
 |----|------|--------|-------|
+| VIS-1 | Companion face: canonical Face_State model + browser preview (Requirements 17, 24) | done | `firmware/face/`. Realises design Property 21; Node-tested. Feeds tasks 3.20, 12.4, 12.5. |
 | SPIKE-A | Projector PSA accessibility-tree quality (blocks timesheets and expenses) | needs-decision | design.md Open Issues; the riskiest unknown. |
 | SPIKE-F | Confirm Google OAuth client is Internal and the Gmail/Chat scopes are grantable | needs-decision | design.md KTD-4; multi-week dependency if External. |
 | BUILD-1 | Walking skeleton: the approval gate end to end (atom-core + mTLS service + server-side gate + Audit_Log) | todo | tasks.md task 2. Start here once SPIKE-A and SPIKE-F clear (tasks 1.1, 1.6). |
