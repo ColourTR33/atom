@@ -1,0 +1,4 @@
+# Git hooks are run by sh; CRLF line endings break them on Windows.
+tools/git-hooks/* text eol=lf
+*.sh text eol=lf
+*.py text eol=lf

@@ -1,0 +1,444 @@
+{
+  "generated_from": {
+    "requirements.md": {
+      "bytes": 217346,
+      "sha256": "4c273f267b40eeaee69d2a85d4f27268a9ca50badc32c569aa30f88f7dc52d10"
+    },
+    "design.md": {
+      "bytes": 89757,
+      "sha256": "10b8475be377c8767cc180b64e4cbd9bd4b7edffd4bef5b6e3fc9ec1e97d45e3"
+    }
+  },
+  "fragments": {
+    "requirements.md": [
+      {
+        "id": "frontmatter",
+        "file": "requirements/frontmatter.md",
+        "title": "Front matter (Introduction, Glossary)",
+        "start_line": 1,
+        "end_line": 93,
+        "bytes": 15735,
+        "requirements": []
+      },
+      {
+        "id": "R1",
+        "file": "requirements/R01.md",
+        "title": "Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update",
+        "start_line": 94,
+        "end_line": 120,
+        "bytes": 5449,
+        "requirements": [
+          1
+        ]
+      },
+      {
+        "id": "R2",
+        "file": "requirements/R02.md",
+        "title": "Requirement 2: Google Account Authorization and Granular Scope Control",
+        "start_line": 121,
+        "end_line": 140,
+        "bytes": 4909,
+        "requirements": [
+          2
+        ]
+      },
+      {
+        "id": "R3",
+        "file": "requirements/R03.md",
+        "title": "Requirement 3: Hardware-Backed and Zero-Knowledge Cryptographic Security",
+        "start_line": 141,
+        "end_line": 182,
+        "bytes": 9599,
+        "requirements": [
+          3
+        ]
+      },
+      {
+        "id": "R4",
+        "file": "requirements/R04.md",
+        "title": "Requirement 4: Autonomous UI Navigation Agent (UI_Navigator)",
+        "start_line": 183,
+        "end_line": 228,
+        "bytes": 12449,
+        "requirements": [
+          4
+        ]
+      },
+      {
+        "id": "R5",
+        "file": "requirements/R05.md",
+        "title": "Requirement 5: Dual-Mode Meeting Capture and Transcription",
+        "start_line": 229,
+        "end_line": 257,
+        "bytes": 6403,
+        "requirements": [
+          5
+        ]
+      },
+      {
+        "id": "R6",
+        "file": "requirements/R06.md",
+        "title": "Requirement 6: Structured Meeting Notes and Action Items",
+        "start_line": 258,
+        "end_line": 283,
+        "bytes": 7188,
+        "requirements": [
+          6
+        ]
+      },
+      {
+        "id": "R7",
+        "file": "requirements/R07.md",
+        "title": "Requirement 7: Schedule-Aware Timesheet Drafting and Submission",
+        "start_line": 284,
+        "end_line": 308,
+        "bytes": 6598,
+        "requirements": [
+          7
+        ]
+      },
+      {
+        "id": "R8",
+        "file": "requirements/R08.md",
+        "title": "Requirement 8: Context-Rich Calendar Reminders",
+        "start_line": 309,
+        "end_line": 325,
+        "bytes": 4816,
+        "requirements": [
+          8
+        ]
+      },
+      {
+        "id": "R9",
+        "file": "requirements/R09.md",
+        "title": "Requirement 9: Expense Capture, Report Grouping, and UI Submission",
+        "start_line": 326,
+        "end_line": 347,
+        "bytes": 5746,
+        "requirements": [
+          9
+        ]
+      },
+      {
+        "id": "R10",
+        "file": "requirements/R10.md",
+        "title": "Requirement 10: Working-Hours Email and Chat Triage Nudges",
+        "start_line": 348,
+        "end_line": 367,
+        "bytes": 8212,
+        "requirements": [
+          10
+        ]
+      },
+      {
+        "id": "R11",
+        "file": "requirements/R11.md",
+        "title": "Requirement 11: Context-Grounded Draft Response Composition",
+        "start_line": 368,
+        "end_line": 392,
+        "bytes": 6450,
+        "requirements": [
+          11
+        ]
+      },
+      {
+        "id": "R12",
+        "file": "requirements/R12.md",
+        "title": "Requirement 12: Unified Review Queue, Approval Gate, and Audit Log",
+        "start_line": 393,
+        "end_line": 420,
+        "bytes": 8325,
+        "requirements": [
+          12
+        ]
+      },
+      {
+        "id": "R13",
+        "file": "requirements/R13.md",
+        "title": "Requirement 13: Smart Notification Delivery, Throttling, and Quiet Hours",
+        "start_line": 421,
+        "end_line": 441,
+        "bytes": 3427,
+        "requirements": [
+          13
+        ]
+      },
+      {
+        "id": "R14",
+        "file": "requirements/R14.md",
+        "title": "Requirement 14: Cross-Device Synchronization",
+        "start_line": 442,
+        "end_line": 463,
+        "bytes": 6509,
+        "requirements": [
+          14
+        ]
+      },
+      {
+        "id": "R15",
+        "file": "requirements/R15.md",
+        "title": "Requirement 15: Offline Resilience",
+        "start_line": 464,
+        "end_line": 484,
+        "bytes": 7318,
+        "requirements": [
+          15
+        ]
+      },
+      {
+        "id": "R16",
+        "file": "requirements/R16.md",
+        "title": "Requirement 16: Privacy, Retention, Zero-Training AI, and Deletion",
+        "start_line": 485,
+        "end_line": 507,
+        "bytes": 8234,
+        "requirements": [
+          16
+        ]
+      },
+      {
+        "id": "R17",
+        "file": "requirements/R17.md",
+        "title": "Requirement 17: 1950s Atom Visual Identity",
+        "start_line": 508,
+        "end_line": 524,
+        "bytes": 2840,
+        "requirements": [
+          17
+        ]
+      },
+      {
+        "id": "R18",
+        "file": "requirements/R18.md",
+        "title": "Requirement 18: Accessibility",
+        "start_line": 525,
+        "end_line": 543,
+        "bytes": 6135,
+        "requirements": [
+          18
+        ]
+      },
+      {
+        "id": "R19",
+        "file": "requirements/R19.md",
+        "title": "Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion)",
+        "start_line": 544,
+        "end_line": 583,
+        "bytes": 13096,
+        "requirements": [
+          19
+        ]
+      },
+      {
+        "id": "R20",
+        "file": "requirements/R20.md",
+        "title": "Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping",
+        "start_line": 584,
+        "end_line": 600,
+        "bytes": 3386,
+        "requirements": [
+          20
+        ]
+      },
+      {
+        "id": "R21",
+        "file": "requirements/R21.md",
+        "title": "Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local)",
+        "start_line": 601,
+        "end_line": 647,
+        "bytes": 10054,
+        "requirements": [
+          21
+        ]
+      },
+      {
+        "id": "R22",
+        "file": "requirements/R22.md",
+        "title": "Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response",
+        "start_line": 648,
+        "end_line": 674,
+        "bytes": 9424,
+        "requirements": [
+          22
+        ]
+      },
+      {
+        "id": "R23",
+        "file": "requirements/R23.md",
+        "title": "Requirement 23: Companion Firmware, Health, and Offline Behaviour",
+        "start_line": 675,
+        "end_line": 692,
+        "bytes": 4125,
+        "requirements": [
+          23
+        ]
+      },
+      {
+        "id": "R24",
+        "file": "requirements/R24.md",
+        "title": "Requirement 24: Companion Display States and Status Indication",
+        "start_line": 693,
+        "end_line": 719,
+        "bytes": 6341,
+        "requirements": [
+          24
+        ]
+      },
+      {
+        "id": "story-map",
+        "file": "requirements/story-map.md",
+        "title": "Capability Story Map",
+        "start_line": 720,
+        "end_line": 1007,
+        "bytes": 14975,
+        "requirements": []
+      },
+      {
+        "id": "assumptions",
+        "file": "requirements/assumptions.md",
+        "title": "Assumptions and Open Questions",
+        "start_line": 1008,
+        "end_line": 1094,
+        "bytes": 19603,
+        "requirements": []
+      }
+    ],
+    "design.md": [
+      {
+        "id": "title",
+        "file": "design/title.md",
+        "title": "Title",
+        "start_line": 1,
+        "end_line": 2,
+        "bytes": 19,
+        "requirements": []
+      },
+      {
+        "id": "overview",
+        "file": "design/overview.md",
+        "title": "Overview",
+        "start_line": 3,
+        "end_line": 22,
+        "bytes": 3257,
+        "requirements": []
+      },
+      {
+        "id": "key-technology-decisions",
+        "file": "design/key-technology-decisions.md",
+        "title": "Key Technology Decisions",
+        "start_line": 23,
+        "end_line": 81,
+        "bytes": 9622,
+        "requirements": []
+      },
+      {
+        "id": "architecture",
+        "file": "design/architecture.md",
+        "title": "Architecture",
+        "start_line": 82,
+        "end_line": 223,
+        "bytes": 6499,
+        "requirements": []
+      },
+      {
+        "id": "components-and-interfaces",
+        "file": "design/components-and-interfaces.md",
+        "title": "Components and Interfaces",
+        "start_line": 224,
+        "end_line": 360,
+        "bytes": 12973,
+        "requirements": []
+      },
+      {
+        "id": "data-models",
+        "file": "design/data-models.md",
+        "title": "Data Models",
+        "start_line": 361,
+        "end_line": 498,
+        "bytes": 7978,
+        "requirements": []
+      },
+      {
+        "id": "key-algorithms-shared-core",
+        "file": "design/key-algorithms-shared-core.md",
+        "title": "Key Algorithms (shared core)",
+        "start_line": 499,
+        "end_line": 695,
+        "bytes": 9364,
+        "requirements": []
+      },
+      {
+        "id": "security-architecture",
+        "file": "design/security-architecture.md",
+        "title": "Security Architecture",
+        "start_line": 696,
+        "end_line": 759,
+        "bytes": 5818,
+        "requirements": []
+      },
+      {
+        "id": "synchronization-and-offline",
+        "file": "design/synchronization-and-offline.md",
+        "title": "Synchronization and Offline",
+        "start_line": 760,
+        "end_line": 786,
+        "bytes": 2762,
+        "requirements": []
+      },
+      {
+        "id": "correctness-properties",
+        "file": "design/correctness-properties.md",
+        "title": "Correctness Properties",
+        "start_line": 787,
+        "end_line": 936,
+        "bytes": 10988,
+        "requirements": []
+      },
+      {
+        "id": "error-handling",
+        "file": "design/error-handling.md",
+        "title": "Error Handling",
+        "start_line": 937,
+        "end_line": 964,
+        "bytes": 4258,
+        "requirements": []
+      },
+      {
+        "id": "testing-strategy",
+        "file": "design/testing-strategy.md",
+        "title": "Testing Strategy",
+        "start_line": 965,
+        "end_line": 992,
+        "bytes": 3385,
+        "requirements": []
+      },
+      {
+        "id": "build-plan",
+        "file": "design/build-plan.md",
+        "title": "Build Plan",
+        "start_line": 993,
+        "end_line": 1031,
+        "bytes": 5816,
+        "requirements": []
+      },
+      {
+        "id": "decision-log",
+        "file": "design/decision-log.md",
+        "title": "Decision Log",
+        "start_line": 1032,
+        "end_line": 1037,
+        "bytes": 1720,
+        "requirements": []
+      },
+      {
+        "id": "open-issues-and-requirement-conflicts",
+        "file": "design/open-issues-and-requirement-conflicts.md",
+        "title": "Open Issues and Requirement Conflicts",
+        "start_line": 1038,
+        "end_line": 1059,
+        "bytes": 5298,
+        "requirements": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+id: STORY-013
+capability_ref: CAP-13-client-onboarding
+actor: atom_developer
+trigger: "A new client engagement starts and needs its workspace folder"
+as_is: "the client folder is copied from the template by hand and manifest fields are retyped, which is slow and error-prone"
+friction:
+  - "a manual copy misses folders or mistypes the projector code"
+  - "an unquoted zero-padded projector code is corrupted by YAML into an integer"
+  - "a half-created folder can be left behind when a copy fails"
+improvement_options:
+  - "copy the tracked template with one onboard command"
+  - "sanitize client and project names into safe single-component folder slugs"
+  - "write every manifest string quoted so projector codes keep their leading zeros"
+  - "stage the new folder and rename it into place atomically, never overwriting an existing client"
+acceptance_criteria:
+  - "onboard creates the full folder tree from the template"
+  - "a projector code such as 00008942 reads back as the identical string"
+  - "onboarding an existing client name produces a new non-colliding slug"
+  - "a failure during onboarding leaves no partial folder behind"
+value: "a new client workspace is ready in seconds with no manual copying"
+notes: "traces to Requirement 21 criteria 11 to 24; built in tools/atomtools/onboard.py; tested in tools/tests/test_onboard.py"

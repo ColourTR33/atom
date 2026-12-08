@@ -1,0 +1,24 @@
+#!/bin/sh
+# atom-guard v1: pre-commit
+# Blocks any commit that adds or changes a path inside a directory named .local.
+# Deleting a tracked .local path is allowed, because that removes a leak.
+# Source: tools/git-hooks/pre-commit. Install: python tools/atom.py guard install
+
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+  against=HEAD
+else
+  # Initial commit: compare against the empty tree.
+  against=$(git hash-object -t tree /dev/null)
+fi
+
+blocked=$(git diff --cached --name-only -z --diff-filter=d "$against" \
+  | tr '\000' '\n' | grep -E '(^|/)\.local(/|$)')
+
+if [ -n "$blocked" ]; then
+  echo "atom-guard: commit blocked. These staged paths are inside a .local directory:" >&2
+  printf '%s\n' "$blocked" | sed 's/^/  /' >&2
+  echo "Client data must never reach git. Unstage with: git restore --staged -- <path>" >&2
+  exit 1
+fi
+
+exit 0

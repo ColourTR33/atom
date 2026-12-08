@@ -1,0 +1,25 @@
+schema_version: 1
+engagement_name: "<TO COMPLETE>"
+projector_code: "<TO COMPLETE>" # Keep quoted to preserve leading zeros e.g. "00008942"
+default_role: "<TO COMPLETE>"   # Needed by UI_Navigator for Projector Role column (e.g. "Role 2")
+default_work_location: "Remote"
+booked_weekly_hours: 0.0        # Numeric float for Req 7 variance checks
+billable: true
+status: "active"                # pending | active | completed
+created_at: "2026-12-07"
+
+delivery_team:
+  tdm:
+    name: "<TO COMPLETE>"
+    email: ""
+  dev_lead:
+    name: "<TO COMPLETE>"
+    email: ""
+
+# Optional overrides if this specific SoW uses a dedicated environment
+environment_overrides:
+  dev_url: null
+  test_url: null
+  prod_url: null
+
+calendar_keywords:

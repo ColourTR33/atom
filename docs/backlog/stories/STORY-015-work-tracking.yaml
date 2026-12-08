@@ -1,0 +1,20 @@
+id: STORY-015
+capability_ref: CAP-15-work-tracking
+actor: atom_developer
+trigger: "Finishing a piece of work or picking up the next one"
+as_is: "there is no durable record of what is done, in progress, or planned, so state is lost between context resets"
+friction:
+  - "no backlog that survives a context reset"
+  - "no changelog of what shipped"
+  - "stories get written in inconsistent shapes"
+improvement_options:
+  - "keep a backlog board with one row per item and a clear status"
+  - "record shipped changes in a changelog"
+  - "write every story to a fixed structure and lint it"
+acceptance_criteria:
+  - "the backlog board lists every tooling item with a known status"
+  - "backlog check exits non-zero on an unknown status"
+  - "backlog check exits non-zero on a story missing a required field"
+  - "each story carries the required fields in the required order"
+value: "work state survives context resets and is easy to resume"
+notes: "build tooling, no product requirement; built in tools/atomtools/backlog.py and docs/backlog"

@@ -1,0 +1,42 @@
+#!/bin/sh
+# atom-guard v1: pre-push
+# Blocks a push if any commit being pushed has a path inside a directory named
+# .local anywhere in its tree. This catches commits made with --no-verify.
+# Fails closed: if the commits to push cannot be listed, the push is blocked.
+# Source: tools/git-hooks/pre-push. Install: python tools/atom.py guard install
+
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Deleting a remote branch pushes no content.
+  [ "$local_sha" = "$zero" ] && continue
+
+  if [ "$remote_sha" = "$zero" ]; then
+    commits=$(git rev-list "$local_sha" --not --remotes) || commits="!"
+  else
+    commits=$(git rev-list "$remote_sha..$local_sha") || commits="!"
+  fi
+
+  if [ "$commits" = "!" ]; then
+    echo "atom-guard: push blocked. Cannot list the commits for $local_ref; fetch and retry." >&2
+    status=1
+    continue
+  fi
+
+  for commit in $commits; do
+    hits=$(git ls-tree -r --name-only -z "$commit" \
+      | tr '\000' '\n' | grep -E '(^|/)\.local(/|$)')
+    if [ -n "$hits" ]; then
+      echo "atom-guard: push blocked. Commit $commit contains paths inside a .local directory:" >&2
+      printf '%s\n' "$hits" | sed 's/^/  /' >&2
+      status=1
+    fi
+  done
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "Client data must never reach git. Remove those paths from the commits before pushing." >&2
+fi
+
+exit $status

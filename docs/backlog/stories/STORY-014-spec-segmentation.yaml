@@ -1,0 +1,21 @@
+id: STORY-014
+capability_ref: CAP-14-spec-segmentation
+actor: atom_developer
+trigger: "Starting work on one feature area of the spec"
+as_is: "the requirements and design monoliths total ~307 KB, so loading either to read one area burns context and credits"
+friction:
+  - "reading the whole spec to see one requirement is wasteful"
+  - "there is no map from a feature area to its requirement and design sections"
+  - "a segmented copy could drift from the canonical spec"
+improvement_options:
+  - "split the monoliths into per-requirement and per-section fragments"
+  - "map each feature module to its requirement numbers and design fragments"
+  - "load one slice with spec show, far smaller than the whole spec"
+  - "guarantee the fragments reassemble byte-identically to the monolith"
+acceptance_criteria:
+  - "spec show loads a single module in under 50 KB rather than the full 307 KB"
+  - "the fragments of each monolith reassemble to byte-identical bytes"
+  - "spec check exits non-zero when a fragment drifts from the monolith"
+  - "every requirement from 1 to 24 appears in exactly one fragment"
+value: "load one feature area for a fraction of the context cost"
+notes: "build tooling, no product requirement; built in tools/atomtools/spec.py; tested in tools/tests/test_spec.py"

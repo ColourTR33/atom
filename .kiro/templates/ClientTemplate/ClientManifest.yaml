@@ -1,0 +1,24 @@
+schema_version: 1
+client_name: "<TO COMPLETE>"
+client_slug: "<TO COMPLETE>"    # Set by onboarding from client_name (Requirement 21 criterion 16)
+status: "active"                # active | archived
+created_at: "<TO COMPLETE>"     # Set by onboarding, YYYY-MM-DD
+
+account_stakeholders:
+  sponsor:
+    name: "<TO COMPLETE>"
+    email: ""
+  main_contact:
+    name: "<TO COMPLETE>"
+    email: ""
+
+platform:
+  install_type: "<TO COMPLETE>"   # Cloud | AoK | Hybrid
+  appian_version: "<TO COMPLETE>" # e.g. "25.3"
+  dev_url: null
+  test_url: null
+  prod_url: null
+
+routing_signals:
+  email_domains: []               # e.g. ["example.com"]: matches mail and invites to this client
+  client_keywords: []             # e.g. ["Phoenix"]: matches calendar events and receipts

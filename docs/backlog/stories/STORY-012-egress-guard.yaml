@@ -1,0 +1,21 @@
+id: STORY-012
+capability_ref: CAP-12-egress-guard
+actor: atom_developer
+trigger: "About to commit or push work that may include a client transcript under .local"
+as_is: "nothing stops a client file reaching GitHub; .gitignore alone misses an already-tracked file or a git add -f"
+friction:
+  - "no automated block on client data reaching git"
+  - "gitignore does not untrack a file that is already tracked"
+  - "a mistaken git add -f or --no-verify can leak confidential data"
+improvement_options:
+  - "ignore every .local directory at any depth"
+  - "install pre-commit and pre-push hooks that reject .local paths even against git add -f or --no-verify"
+  - "verify disk encryption before any client data is written"
+  - "expose one command, guard check, reporting ignore rules, index, hooks, and disk encryption"
+acceptance_criteria:
+  - "a staged file inside any .local directory blocks the commit"
+  - "a commit made with --no-verify containing a .local path is blocked at push"
+  - "guard check exits non-zero when any blocking check fails"
+  - "the hooks install into the effective hooks path without changing git config"
+value: "client-confidential data can never reach GitHub by accident"
+notes: "traces to Requirement 21 criteria 6 to 9; built in tools/git-hooks and tools/atomtools/guard.py; tested in tools/tests/test_guard.py"

@@ -1,0 +1,22 @@
+{
+  "_comment": "Editorial map from feature module to the requirement numbers and design fragment ids it needs. Hand-edited. `python tools/atom.py spec show <module>` loads just these. Design fragments are cross-cutting; `core` holds the shared deterministic engine (data models, algorithms, correctness properties).",
+  "modules": {
+    "platform":      {"title": "Install, update, cross-platform",      "requirements": [1],            "design": ["architecture", "build-plan", "decision-log"]},
+    "accounts":      {"title": "Google authorization and scopes",      "requirements": [2],            "design": ["components-and-interfaces", "security-architecture"]},
+    "security":      {"title": "Security, privacy, retention, deletion","requirements": [3, 16],        "design": ["security-architecture"]},
+    "core":          {"title": "Shared deterministic engine",          "requirements": [],             "design": ["data-models", "key-algorithms-shared-core", "correctness-properties"]},
+    "ui-automation": {"title": "UI_Navigator computer-use agent",       "requirements": [4],            "design": ["components-and-interfaces"]},
+    "meetings":      {"title": "Capture, transcription, notes",         "requirements": [5, 6],         "design": ["components-and-interfaces"]},
+    "timesheets":    {"title": "Timesheets and project mapping",        "requirements": [7, 20],        "design": ["components-and-interfaces"]},
+    "calendar":      {"title": "Calendar reminders",                    "requirements": [8],            "design": ["components-and-interfaces"]},
+    "expenses":      {"title": "Expense capture and submission",        "requirements": [9],            "design": ["components-and-interfaces"]},
+    "comms":         {"title": "Email/chat triage and drafts",          "requirements": [10, 11],       "design": ["components-and-interfaces"]},
+    "review":        {"title": "Review queue, approval gate, audit",    "requirements": [12],           "design": ["components-and-interfaces"]},
+    "nudges":        {"title": "Notification delivery and quiet hours", "requirements": [13],           "design": ["components-and-interfaces"]},
+    "sync":          {"title": "Cross-device sync and offline",         "requirements": [14, 15],       "design": ["synchronization-and-offline"]},
+    "identity":      {"title": "1950s Atom visual identity",            "requirements": [17],           "design": ["components-and-interfaces"]},
+    "accessibility": {"title": "Accessibility",                         "requirements": [18],           "design": ["components-and-interfaces"]},
+    "companion":     {"title": "ESP32-S3 companion device",             "requirements": [19, 22, 23, 24],"design": ["components-and-interfaces"]},
+    "workspace":     {"title": "Local Kiro workspace provisioning",     "requirements": [21],           "design": ["components-and-interfaces"]}
+  }
+}
