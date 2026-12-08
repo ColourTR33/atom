@@ -8,6 +8,10 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Implementation plan** at `.kiro/specs/atom-assistant/tasks.md`: 15 tasks over 100
+  sub-tasks, ordered by the design build plan (Phase 0 spikes, Phase 1 approval-gate
+  walking skeleton, Phase 2 foundation, Phase 3 vertical slices A-I). All 24
+  requirements covered; gating on spikes and open decisions is marked inline.
 - **Egress guard** (STORY-012, TOOL-01). `.gitignore` excludes every `.local/`
   directory at any depth. Tracked `pre-commit` and `pre-push` hooks in
   `tools/git-hooks/` block any `.local` path from being committed or pushed,

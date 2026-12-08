@@ -15,10 +15,12 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | TOOL-05 | Lazy-load steering: always-on context budget and egress rules | done | `.kiro/steering/atom-build.md`. |
 | TOOL-06 | Change and backlog tracking: this board, `CHANGELOG.md`, stories as YAML, `backlog check` | done | STORY-015. Stories follow the workspace story structure. Lint: `python tools/atom.py backlog check`. |
 
-## Next (product build, from design.md Build Plan)
+## Next (product build)
+
+Full implementation plan: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 sub-tasks, all 24 requirements covered). The rows below are the first gates.
 
 | ID | Item | Status | Notes |
 |----|------|--------|-------|
 | SPIKE-A | Projector PSA accessibility-tree quality (blocks timesheets and expenses) | needs-decision | design.md Open Issues; the riskiest unknown. |
 | SPIKE-F | Confirm Google OAuth client is Internal and the Gmail/Chat scopes are grantable | needs-decision | design.md KTD-4; multi-week dependency if External. |
-| BUILD-1 | Walking skeleton: the approval gate end to end (atom-core + mTLS service + server-side gate + Audit_Log) | todo | design.md Build Plan Phase 1. Start here once spikes clear. |
+| BUILD-1 | Walking skeleton: the approval gate end to end (atom-core + mTLS service + server-side gate + Audit_Log) | todo | tasks.md task 2. Start here once SPIKE-A and SPIKE-F clear (tasks 1.1, 1.6). |
