@@ -1,0 +1,11 @@
+{
+  "name": "atom-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Atom shared deterministic core: pure logic plus the correctness-property suite. TypeScript, run natively on Node 25+ (type stripping).",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
