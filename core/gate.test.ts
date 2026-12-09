@@ -61,3 +61,16 @@ test("Property 19: at-most-once effect of queued actions (250 runs)", () => {
     assert.equal(effectEntries, keys.filter((k) => done[k] === 1).length);
   });
 });
+
+test("gate: discard revokes approval, blocks effects, records one Audit entry", () => {
+  const g = new Gate();
+  const v = g.createDraft("d", "hi", "devA", 1);
+  assert.equal(g.approve("d", v, "FinalSubmit", "devA", 2), true);
+  assert.equal(g.authorizeEffect("d", v), true);
+  assert.equal(g.discard("d", "devA", 3), true);
+  assert.equal(g.authorizeEffect("d", v), false);
+  assert.equal(g.giveEffect("k", "d", v, "send", "devA", 4), "blocked");
+  assert.equal(g.approve("d", v, "FinalSubmit", "devA", 5), false);
+  assert.equal(g.discard("missing", "devA", 6), false);
+  assert.equal(g.auditLog().filter((e) => e.action === "discard").length, 1);
+});

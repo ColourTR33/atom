@@ -18,6 +18,7 @@ export class Gate {
   private current = new Map<string, string>();         // draftId -> current versionId
   private approval = new Map<string, Approval>();       // draftId -> active approval (at most one)
   private ledger = new Set<string>();                   // consumed idempotency keys
+  private readonly discarded = new Set<string>();   // discarded draft ids (Review_Queue)
   private readonly audit: AuditEntry[] = [];
   private seq = 0;
   private vcount = 0;
@@ -50,16 +51,27 @@ export class Gate {
 
   // Req 11.10: an Approval binds to exactly one draft and one (current) Draft_Version.
   approve(draftId: string, versionId: string, mode: Mode, device: string, utc: number): boolean {
+    if (this.discarded.has(draftId)) return false;             // a discarded item cannot be approved
     if (this.current.get(draftId) !== versionId) return false; // cannot approve a stale version
     this.approval.set(draftId, { draftId, versionId, mode, device, utc });
     this.append(draftId, "approval", "approve", versionId, mode, device, utc);
     return true;
   }
 
+  // Req 12.3 (Review_Queue): discard an item - revoke any Approval, mark it discarded
+  // (no effect can then be authorized), and record one Audit entry.
+  discard(draftId: string, device: string, utc: number): boolean {
+    if (!this.current.has(draftId)) return false;
+    this.approval.delete(draftId);
+    this.discarded.add(draftId);
+    this.append(draftId, "item", "discard", this.current.get(draftId) ?? null, null, device, utc);
+    return true;
+  }
+
   // Property 18: authorized iff an Approval is currently bound to exactly this version.
   authorizeEffect(draftId: string, versionId: string): boolean {
     const a = this.approval.get(draftId);
-    return a !== undefined && a.versionId === versionId;
+    return a !== undefined && a.versionId === versionId && !this.discarded.has(draftId);
   }
 
   // Property 19: at most one effect per idempotency key; only when authorized.
