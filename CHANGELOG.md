@@ -23,6 +23,8 @@ everything sits under Unreleased.
 
 ### Added
 
+- **atom-core shared deterministic suite** at `core/`: the Phase 1 approval gate (`gate.ts`) plus the Phase 2 pure-logic modules (note-serializer, manifest, csv, nudge-rank, timesheet, merchant, slug, sync, action-tracker, face-state, due-date), in TypeScript run by `node --test`. 36 seeded property and example tests realise the spec's correctness Properties 1-21, 23, and 24. Built in TypeScript (CORE-LANG) because this environment has no Rust toolchain; the logic is portable and a later Rust port (KTD-1) must preserve these Properties. (CORE-TS)
+
 - **On-device companion firmware** at `firmware/device/`: a PlatformIO project for
   the Waveshare ESP32-S3-Touch-AMOLED-1.8 (V2, CO5300 QSPI AMOLED, 368x448) that
   drives the panel with `Arduino_GFX` 1.7.0 over QSPI. Stage A (a static face)

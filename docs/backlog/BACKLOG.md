@@ -30,3 +30,4 @@ Full implementation plan: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 s
 | SPIKE-A | Projector PSA accessibility-tree quality (blocks timesheets and expenses) | needs-decision | design.md Open Issues; the riskiest unknown. |
 | SPIKE-F | Confirm Google OAuth client is Internal and the Gmail/Chat scopes are grantable | needs-decision | design.md KTD-4; multi-week dependency if External. |
 | BUILD-1 | Walking skeleton: the approval gate end to end (atom-core + mTLS service + server-side gate + Audit_Log) | todo | tasks.md task 2. Start here once SPIKE-A and SPIKE-F clear (tasks 1.1, 1.6). |
+| CORE-TS | atom-core shared deterministic suite in TypeScript: Phase 1 approval gate + Phase 2 pure-logic modules (12 modules, Properties 1-21/23/24, 36 node --test cases) | done | `core/`. Realises tasks.md 2.1-2.6 and 3.2-3.22 in TS (no Rust toolchain in env; CORE-LANG). Rust port (KTD-1) + FFI to the shells still pending. |
