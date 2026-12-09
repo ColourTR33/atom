@@ -29,6 +29,7 @@ cd core && node --test        # or: node --test core/*.test.ts
 | `slug.ts` | 3.14 | 13, 14 (slug safety + collision) |
 | `action-tracker.ts` | 3.18 | 20 (merge preserves edits/deletions) |
 | `face-state.ts` | 3.20 | 21 (Face_State precedence + overlays) |
+| `nudge-schedule.ts` | 11.3, 11.4 | delivery engine: urgent bypass, quiet-hours/focus, hourly cap, rank order |
 
 `_prop.ts` is the seeded PRNG + generative runner (no external dependencies).
 
