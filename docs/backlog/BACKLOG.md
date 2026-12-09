@@ -23,4 +23,6 @@ Full implementation plan: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 s
 |----|------|--------|-------|
 | SPIKE-A | Projector PSA accessibility-tree quality (blocks timesheets and expenses) | needs-decision | design.md Open Issues; the riskiest unknown. |
 | SPIKE-F | Confirm Google OAuth client is Internal and the Gmail/Chat scopes are grantable | needs-decision | design.md KTD-4; multi-week dependency if External. |
-| BUILD-1 | Walking skeleton: the approval gate end to end (atom-core + mTLS service + server-side gate + Audit_Log) | todo | tasks.md task 2. Start here once SPIKE-A and SPIKE-F clear (tasks 1.1, 1.6). |
+| BUILD-1 | Walking skeleton: the approval gate end to end | doing | tasks.md task 2. Gate invariant + append-only Audit_Log proven in `core/` with property tests (Properties 18, 19). Remaining: mTLS transport, HTTP service, persistence. |
+| CORE-LANG | Decide the atom-core production language (KTD-1) | needs-decision | Design picks Rust; no Rust toolchain in this env. Phase 1 proof is JavaScript and ports to Rust/TS/C#. Decide before Phase 2. |
+| TOOL-07 | Enforce LF line endings repo-wide via `.gitattributes` (`* text=auto eol=lf`) and renormalize | todo | Branch switches currently re-checkout `.md` as CRLF; LF keeps tooling and spec byte-identity stable. |

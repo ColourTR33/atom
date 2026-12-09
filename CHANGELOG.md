@@ -8,6 +8,13 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Phase 1 walking skeleton - the approval gate** at `core/`: the unified
+  Review_Queue and the server-side gate (`gate.mjs`) that lets nothing be sent,
+  entered, or written without an Approval bound to exactly one Draft_Version,
+  with edits revoking approval and an append-only Audit_Log. Ten tests including
+  property-based proofs of design Properties 18 and 19 over 600 seeded runs each
+  (`node --test core/gate.test.mjs`); narrated demo (`node core/demo.mjs`).
+  Language is JavaScript pending the KTD-1 core-language decision. (BUILD-1)
 - **Implementation plan** at `.kiro/specs/atom-assistant/tasks.md`: 15 tasks over 100
   sub-tasks, ordered by the design build plan (Phase 0 spikes, Phase 1 approval-gate
   walking skeleton, Phase 2 foundation, Phase 3 vertical slices A-I). All 24
