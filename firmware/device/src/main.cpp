@@ -325,6 +325,47 @@ static void updateAuto(unsigned long now) {
   else { setState(IDX_IDLE); nextAutoAt = now + rnd(2600, 5200); }
 }
 
+// ---- serial Face_State control (FACE-1): drive the face from the host ----
+// Line protocol at 115200 baud: "state <name>" (or a bare "<name>") sets the
+// Face_State; "demo on|off" toggles the idle auto-cycle; "list" prints the
+// names; "ping" replies with the current state. Any explicit state command
+// stops the demo so the face reflects real events, not the boot animation.
+static int stateIndexByName(const char *name) {
+  for (int i = 0; i < N_EXPR; i++) if (!strcmp(name, EXPR[i].name)) return i;
+  return -1;
+}
+static void printStates() {
+  Serial.print("[atom] states:");
+  for (int i = 0; i < N_EXPR; i++) { Serial.print(' '); Serial.print(EXPR[i].name); }
+  Serial.println();
+}
+static void handleSerialLine(char *line) {
+  while (*line == ' ' || *line == '\t') line++;
+  for (char *q = line; *q; q++) if (*q >= 'A' && *q <= 'Z') *q += 32;  // lowercase
+  if (*line == 0) return;
+  if (!strcmp(line, "list")) { printStates(); return; }
+  if (!strcmp(line, "ping")) { Serial.printf("[atom] pong %s\n", EXPR[curState].name); return; }
+  if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
+  if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
+  const char *arg = line;
+  if (!strncmp(line, "state ", 6)) { arg = line + 6; while (*arg == ' ') arg++; }
+  int idx = stateIndexByName(arg);
+  if (idx < 0) { Serial.printf("[atom] ? unknown: %s\n", line); return; }
+  demoActive = false;
+  setState(idx);
+  Serial.printf("[atom] state -> %s\n", EXPR[idx].name);
+}
+static void pollSerial() {
+  static char buf[48];
+  static uint8_t len = 0;
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\r') continue;
+    if (c == '\n') { buf[len] = 0; handleSerialLine(buf); len = 0; continue; }
+    if (len < sizeof(buf) - 1) buf[len++] = c; else len = 0;
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -360,6 +401,8 @@ void setup() {
   nextAutoAt  = now + 2500;
   lastFrame = fpsT0 = now;
   Serial.println("[atom] setup done");
+  printStates();
+  Serial.println("[atom] control: 'state <name>' | 'demo on|off' | 'list' | 'ping'");
 }
 
 void loop() {
@@ -367,6 +410,7 @@ void loop() {
   unsigned long now = millis();
   float dt = (now - lastFrame) / 1000.0f; if (dt > 0.1f) dt = 0.1f; lastFrame = now;
 
+  pollSerial();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
   unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;
   unsigned long p0 = micros();

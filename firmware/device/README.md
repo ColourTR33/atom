@@ -24,8 +24,26 @@ pio run -t upload       # flash over COM3
 pio device monitor      # 115200 baud serial log
 ```
 
-Display driver pinned to `moononournation/GFX Library for Arduino@1.6.4` (the
-version Waveshare ships for this board).
+Display driver pinned to `moononournation/GFX Library for Arduino` at **v1.7.0**.
+Waveshare ship 1.6.4, which does not build on Arduino-esp32 core 3.3.9; v1.7.0 adds
+the `spiFrequencyToClockDiv(spi, freq)` fix. Pinned by git tag in `platformio.ini`.
+
+## Serial Face_State control (FACE-1)
+
+The face reacts to the host over the USB CDC serial link (115200 baud). It boots
+into the idle auto-demo; any explicit command below stops the demo so the face
+reflects real events rather than the boot animation.
+
+| Command | Effect |
+|---------|--------|
+| `state <name>` or bare `<name>` | Set the Face_State (case-insensitive). |
+| `demo on` / `demo off` | Toggle the idle auto-cycle. |
+| `list` | Print the accepted state names. |
+| `ping` | Reply `pong <current-state>`. |
+
+Accepted names: `idle`, `thinking`, `nudge`, `recording`, `working`, `quiet`,
+`error`, `offline`. The Atom_Client drives this link once BUILD-1 is wired to a
+transport; until then `pio device monitor` lets you type the commands by hand.
 
 ## Restore the factory demo
 
@@ -40,4 +58,4 @@ python -m esptool --chip esp32s3 --port COM3 write-flash 0x0 vendor/factory_v2.b
 
 Expressions, colours, and blink/breathe/gaze timings mirror the browser preview
 and `firmware/face/face-model.mjs` (the shared source of truth). Eight Face_States:
-idle, thinking, nudge_pending, recording, ui_navigator, quiet_hours, error, offline.
+idle, thinking, nudge, recording, working, quiet, error, offline (the serial tokens; send `list` to print them).
