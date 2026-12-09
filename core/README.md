@@ -30,6 +30,7 @@ cd core && node --test        # or: node --test core/*.test.ts
 | `action-tracker.ts` | 3.18 | 20 (merge preserves edits/deletions) |
 | `face-state.ts` | 3.20 | 21 (Face_State precedence + overlays) |
 | `nudge-schedule.ts` | 11.3, 11.4 | delivery engine: urgent bypass, quiet-hours/focus, hourly cap, rank order |
+| `audit-export.ts` | 14.4 | Audit_Log retention + UTC-range RFC-4180 CSV export (via csv.ts) |
 
 `_prop.ts` is the seeded PRNG + generative runner (no external dependencies).
 
