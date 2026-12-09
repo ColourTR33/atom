@@ -41,6 +41,8 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | CORE-2 | atom-core: Nudge delivery scheduling | done | `core/nudge-schedule.ts`. Urgent bypass, Quiet_Hours/focus suppression, hourly throttle, snooze, rank order. 12 tests. |
 | CORE-3 | atom-core: Audit_Log retention + CSV export | done | `core/audit-export.ts`. 24-month retention, UTC-range RFC-4180 export via csv.ts. 7 tests. |
 | BUILD-1 | Walking skeleton: the approval gate end to end | done | `service/`. mTLS gateway + server-side gate (reuses `core/gate.ts`) + WORM Audit_Log + mock sink + client harness. Properties 18/19; 5 tests incl. real mTLS. |
+| CORE-4 | atom-core: structural reply recipients (Property 22) | done | `core/reply-recipients.ts`. Reply / reply-all recipients computed from thread structure only, never from content. 6 tests. |
+| BUILD-2 | Walking skeleton hardened: durable + Review_Queue | done | `service/`. Append-only journal with replay (state survives restart), Review_Queue list/discard, at-most-once across restarts (task 13.4); the gate gains discard. 3 more service tests. |
 
 ## Remaining — product build (best value-to-effort first)
 

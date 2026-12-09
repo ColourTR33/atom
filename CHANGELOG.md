@@ -27,6 +27,10 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Durable walking skeleton + Review_Queue** at `service/` (BUILD-2). The approval-gate service now persists: `journal.ts` appends every state-changing request to a JSONL log and `persistent-service.ts` replays it on startup, so the gate, the idempotency ledger, the Review_Queue, the mock sink, and the WORM Audit_Log rebuild exactly; at-most-once (Property 19) now holds across a restart (task 13.4). Adds Review_Queue list and discard - a discarded item can no longer be approved or take effect - backed by a new discard on the core gate. 3 more service tests.
+
+- **Structural reply recipients** in atom-core at `core/reply-recipients.ts` (CORE-4). Reply and reply-all recipients are computed from the thread structure (from / to / cc) and the mode only, never from message content, so instruction-bearing content cannot add, remove, or change a recipient. Realises Property 22 (Req 11.3, the pure part of tasks 8.4/8.5); 6 tests including an adversarial-content case.
+
 - **Walking-skeleton approval gate service** at `service/` (BUILD-1). A TypeScript Atom_Service proving the central invariant end to end: a TLS 1.3 mutual-TLS gateway authenticates each Device_Certificate (certless rejected 401, revoked 403), the server-side gate from `core/gate.ts` is the only producer of effect authorizations, an append-only WORM Audit_Log records every approve/edit/effect, and a mock sink plus a client harness exercise create/edit/approve/requestEffect. Realises tasks 2.2-2.4 and Properties 18 and 19; 5 `node --test` cases including a real mTLS round trip with openssl-minted certs.
 
 - **Nudge delivery scheduling** in atom-core at `core/nudge-schedule.ts` (CORE-2). Pure selection of which open Nudges to deliver now: non-snoozed Urgent_Nudges bypass Quiet_Hours, focus suppression, and the hourly throttle; non-urgent Nudges fill the remaining hourly slots in descending Nudge_Rank; snoozed Nudges wait. With a wrapping Quiet_Hours window helper and a per-clock-hour throttle counter. The pure part of tasks 11.3/11.4; 12 tests.
