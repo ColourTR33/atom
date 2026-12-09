@@ -8,7 +8,7 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 
 - `Status` is always the third column — the linter (`python tools/atom.py backlog check`) depends on that.
 - The **Remaining** table is ordered best value-to-effort first: least complex / most functional at the top, most complex / least functional at the bottom. `Effort` is rough size (XS–XL); `Value` is the functional payoff to the single user.
-- Rows `CHORE-1` … `BUILD-1` are buildable in this environment today. Everything below `BUILD-1` needs an external service, hardware, or a Phase 0 spike (bottom table) to clear first.
+- The remaining rows are all blocked on an external service, hardware, or a Phase 0 spike (bottom table). The quick wins and the walking skeleton that were buildable in this environment (CHORE-1/2, FACE-1, CORE-2/3, BUILD-1) have shipped; see Done above.
 - Full task breakdown: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 sub-tasks, all 24 requirements). Shipped changes: `CHANGELOG.md`.
 
 ## Done — shipped
@@ -35,17 +35,17 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | VIS-3 | On-device living face: PSRAM framebuffer render, squircle silhouette, expressive tilted oval eyes, randomised blink, breathing/gaze, per-event Status_Colour | done | `firmware/device/`. Ports the expressions/colours from `firmware/face/face-model.mjs`. Realises R17 + R24 on the Waveshare board. |
 | COMPANION-HW | Reconcile companion input model + design prose to the Waveshare board (touch-first; physical BOOT + full-screen touch Stop_Button; LED_Ring/orbits purged) | done | R1/R4/R19/R23, glossary, assumptions, story map, and design (components, error-handling, build-plan, testing) reconciled. `spec check` + format clean. |
 | CORE-TS | atom-core shared deterministic suite in TypeScript: Phase 1 approval gate + Phase 2 pure-logic modules (12 modules, Properties 1-21/23/24, 36 `node --test` cases) | done | `core/`. Realises tasks 2.1 and 3.2–3.23 in TS (no Rust toolchain in env; CORE-LANG). Rust port (RUST-3) + FFI still pending. |
+| CHORE-1 | Reconciled tasks 12.4 and 15.1 to the minimalist companion face | done | On-screen `Status_Colour`, split colour field, display-fault report to the service; LED_Ring/orbits/1950s wording removed. Format clean. |
+| CHORE-2 | Reconverged the feature branches into `main` | done | `slice-f/companion-face` + `phase-2/atom-core` fast-forwarded; superseded `phase-1/approval-gate` folded in with `-s ours`. `main` is the single source of truth. |
+| FACE-1 | Device face: serial Face_State control API; boot auto-demo retired on first command | done | `firmware/device`. `state <name>` / `demo` / `list` / `ping` over USB CDC; built, flashed, and smoke-tested on COM3. |
+| CORE-2 | atom-core: Nudge delivery scheduling | done | `core/nudge-schedule.ts`. Urgent bypass, Quiet_Hours/focus suppression, hourly throttle, snooze, rank order. 12 tests. |
+| CORE-3 | atom-core: Audit_Log retention + CSV export | done | `core/audit-export.ts`. 24-month retention, UTC-range RFC-4180 export via csv.ts. 7 tests. |
+| BUILD-1 | Walking skeleton: the approval gate end to end | done | `service/`. mTLS gateway + server-side gate (reuses `core/gate.ts`) + WORM Audit_Log + mock sink + client harness. Properties 18/19; 5 tests incl. real mTLS. |
 
 ## Remaining — product build (best value-to-effort first)
 
 | ID | Item | Status | Effort | Value | Tasks / Reqs | Notes |
 |----|------|--------|--------|-------|--------------|-------|
-| CHORE-1 | Reconcile stale `tasks.md` references to the companion face | todo | XS | Low | tasks 12.4, 15.1 | Task 12.4 still says LED_Ring / animated avatar; 15.1 still says 1950s nucleus + orbits. Bring both in line with SPEC-FACE / COMPANION-HW. Buildable now. |
-| CHORE-2 | Reconverge the feature branches into `main` | todo | XS | Low | — | Fold `slice-f/companion-face`, `phase-1/approval-gate`, `phase-2/atom-core` into one line so `main` is the single source of truth. Buildable now. |
-| FACE-1 | Device face: replace the auto-demo loop with a Face_State input API over serial/USB | todo | S | Med | tasks 12.4, 12.6 (dev-board subset) | Lets the face react to real events on the Waveshare board instead of cycling a demo. Buildable now. |
-| CORE-2 | atom-core: Nudge scheduling logic — hourly throttle, Quiet_Hours / focus suppression, snooze re-raise, Urgent bypass | todo | S | Med | tasks 11.3, 11.4 (pure logic) | Pure, property-testable; extends `core/nudge-rank.ts`. Buildable now. |
-| CORE-3 | atom-core: Audit export + retention logic — UTC-range CSV export, 24-month cutoff, snapshot-bundle warning | todo | S | Med | task 14.4 (pure logic) | Builds on `core/csv.ts`. Buildable now. |
-| BUILD-1 | Walking skeleton: the approval gate end to end — mTLS device-cert auth, server-side gate (reuse `core/gate.ts`), append-only WORM Audit_Log, mock effect sink, client harness | todo | M | High | tasks 2.2–2.4; Properties 18, 19 | The spine of the product. Buildable now in Node/TS; Rust port tracked under RUST-3. |
 | ACCT-5 | Account_Manager + Google OAuth scope control | blocked | L | High | task 5 | Needs a Google Workspace Internal OAuth app. Gated on SPIKE-F. |
 | SLICE-7 | Slice A — meetings → transcription → notes → Kiro_Workspace | blocked | XL | High | task 7 | The core product loop. Needs the WinUI/Swift shells, STT (Deepgram ZDR), Google Calendar, Kiro IDE. Gated on SPIKE-D. |
 | SLICE-8 | Slice B — draft responses + comms triage | blocked | L | High | task 8 | Needs Gmail / Chat push APIs. Gated on SPIKE-F. |

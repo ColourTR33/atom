@@ -8,6 +8,10 @@ everything sits under Unreleased.
 
 ### Changed
 
+- **Reconciled the implementation plan to the companion face** (CHORE-1). Tasks 12.4 and 15.1 in `tasks.md` dropped the LED_Ring, dual-arc, and 1950s-nucleus/orbits wording for the on-screen `Status_Colour`, the split colour field, a display-fault report to the service, and the two-eyed face form. Format validation passes.
+
+- **Reconverged the feature branches into `main`** (CHORE-2). `slice-f/companion-face` and `phase-2/atom-core` fast-forwarded onto `main`; the superseded `phase-1/approval-gate` prototype (a `.mjs` gate redone as `core/gate.ts`) folded in with a `-s ours` merge so its stale files stay out. `main` is now the single source of truth.
+
 - **Atom visual identity is now a minimalist face** (SPEC-FACE). The `Atom_Avatar`
   is a glossy, rounded face with two expressive eyes (no mouth, no orbits),
   replacing the 1950s-atom-with-orbits everywhere, including the application icon.
@@ -22,6 +26,14 @@ everything sits under Unreleased.
 - **Companion input model reconciled to the touch-only board** (COMPANION-HW). R19 controls are now touchscreen-based (cycle, acknowledge, and snooze Nudges; record, pause, and stop capture); the UI_Navigator kill-switch stays a physical button on the board GPIO0/BOOT pin, with a full-screen on-screen stop as an equivalent (`Stop_Button` redefined). R1/R4/R23, the glossary, assumptions, the capability story map, and the design docs (components-and-interfaces, error-handling, build-plan, testing-strategy) were updated; all rotary-encoder, record-button, and LED_Ring references removed. `spec check` and format validation pass.
 
 ### Added
+
+- **Walking-skeleton approval gate service** at `service/` (BUILD-1). A TypeScript Atom_Service proving the central invariant end to end: a TLS 1.3 mutual-TLS gateway authenticates each Device_Certificate (certless rejected 401, revoked 403), the server-side gate from `core/gate.ts` is the only producer of effect authorizations, an append-only WORM Audit_Log records every approve/edit/effect, and a mock sink plus a client harness exercise create/edit/approve/requestEffect. Realises tasks 2.2-2.4 and Properties 18 and 19; 5 `node --test` cases including a real mTLS round trip with openssl-minted certs.
+
+- **Nudge delivery scheduling** in atom-core at `core/nudge-schedule.ts` (CORE-2). Pure selection of which open Nudges to deliver now: non-snoozed Urgent_Nudges bypass Quiet_Hours, focus suppression, and the hourly throttle; non-urgent Nudges fill the remaining hourly slots in descending Nudge_Rank; snoozed Nudges wait. With a wrapping Quiet_Hours window helper and a per-clock-hour throttle counter. The pure part of tasks 11.3/11.4; 12 tests.
+
+- **Audit_Log retention and export** in atom-core at `core/audit-export.ts` (CORE-3). A 24-month retention cutoff with day clamping, UTC-range selection capped at 100,000 entries, RFC-4180 CSV export reusing `core/csv.ts`, and the unencrypted-snapshot warning. The pure part of task 14.4; 7 tests.
+
+- **Serial Face_State control for the companion firmware** at `firmware/device/` (FACE-1). The device now accepts `state <name>`, `demo on|off`, `list`, and `ping` over USB CDC, so the face reflects real events instead of only the boot auto-demo. Built, flashed, and smoke-tested on COM3; the device README documents the protocol and the corrected `Arduino_GFX` 1.7.0 pin.
 
 - **atom-core shared deterministic suite** at `core/`: the Phase 1 approval gate (`gate.ts`) plus the Phase 2 pure-logic modules (note-serializer, manifest, csv, nudge-rank, timesheet, merchant, slug, sync, action-tracker, face-state, due-date), in TypeScript run by `node --test`. 36 seeded property and example tests realise the spec's correctness Properties 1-21, 23, and 24. Built in TypeScript (CORE-LANG) because this environment has no Rust toolchain; the logic is portable and a later Rust port (KTD-1) must preserve these Properties. (CORE-TS)
 
