@@ -28,15 +28,15 @@ or open a fragment file directly.
 | `companion` | R19 R22 R23 R24 | components-and-interfaces |
 | `workspace` | R21 | components-and-interfaces |
 
-## requirements.md  (217,885 bytes)
+## requirements.md  (217,718 bytes)
 
 | Fragment | Lines | Bytes | Title |
 |----------|-------|-------|-------|
-| `frontmatter` | 1-93 | 16,007 | Front matter (Introduction, Glossary) |
-| `R1` | 94-120 | 5,398 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
+| `frontmatter` | 1-93 | 16,146 | Front matter (Introduction, Glossary) |
+| `R1` | 94-120 | 5,452 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
 | `R2` | 121-140 | 4,909 | Requirement 2: Google Account Authorization and Granular Scope Control |
 | `R3` | 141-182 | 9,599 | Requirement 3: Hardware-Backed and Zero-Knowledge Cryptographic Security |
-| `R4` | 183-228 | 12,449 | Requirement 4: Autonomous UI Navigation Agent (UI_Navigator) |
+| `R4` | 183-228 | 12,460 | Requirement 4: Autonomous UI Navigation Agent (UI_Navigator) |
 | `R5` | 229-257 | 6,403 | Requirement 5: Dual-Mode Meeting Capture and Transcription |
 | `R6` | 258-283 | 7,188 | Requirement 6: Structured Meeting Notes and Action Items |
 | `R7` | 284-308 | 6,598 | Requirement 7: Schedule-Aware Timesheet Drafting and Submission |
@@ -51,16 +51,16 @@ or open a fragment file directly.
 | `R16` | 485-507 | 8,234 | Requirement 16: Privacy, Retention, Zero-Training AI, and Deletion |
 | `R17` | 508-526 | 3,445 | Requirement 17: Atom Visual Identity |
 | `R18` | 527-545 | 6,135 | Requirement 18: Accessibility |
-| `R19` | 546-585 | 13,173 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
+| `R19` | 546-585 | 12,869 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
 | `R20` | 586-602 | 3,386 | Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping |
 | `R21` | 603-649 | 10,054 | Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local) |
 | `R22` | 650-676 | 9,424 | Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response |
 | `R23` | 677-694 | 4,125 | Requirement 23: Companion Firmware, Health, and Offline Behaviour |
 | `R24` | 695-721 | 5,963 | Requirement 24: Companion Display States and Status Indication |
-| `story-map` | 722-1009 | 15,015 | Capability Story Map |
-| `assumptions` | 1010-1096 | 19,577 | Assumptions and Open Questions |
+| `story-map` | 722-1009 | 15,014 | Capability Story Map |
+| `assumptions` | 1010-1096 | 19,511 | Assumptions and Open Questions |
 
-## design.md  (89,757 bytes)
+## design.md  (89,798 bytes)
 
 | Fragment | Lines | Bytes | Title |
 |----------|-------|-------|-------|
@@ -68,14 +68,14 @@ or open a fragment file directly.
 | `overview` | 3-22 | 3,257 | Overview |
 | `key-technology-decisions` | 23-81 | 9,622 | Key Technology Decisions |
 | `architecture` | 82-223 | 6,499 | Architecture |
-| `components-and-interfaces` | 224-360 | 12,973 | Components and Interfaces |
+| `components-and-interfaces` | 224-360 | 13,020 | Components and Interfaces |
 | `data-models` | 361-498 | 7,978 | Data Models |
 | `key-algorithms-shared-core` | 499-695 | 9,364 | Key Algorithms (shared core) |
 | `security-architecture` | 696-759 | 5,818 | Security Architecture |
 | `synchronization-and-offline` | 760-786 | 2,762 | Synchronization and Offline |
 | `correctness-properties` | 787-936 | 10,988 | Correctness Properties |
-| `error-handling` | 937-964 | 4,258 | Error Handling |
-| `testing-strategy` | 965-992 | 3,385 | Testing Strategy |
-| `build-plan` | 993-1031 | 5,816 | Build Plan |
+| `error-handling` | 937-964 | 4,242 | Error Handling |
+| `testing-strategy` | 965-992 | 3,399 | Testing Strategy |
+| `build-plan` | 993-1031 | 5,812 | Build Plan |
 | `decision-log` | 1032-1037 | 1,720 | Decision Log |
 | `open-issues-and-requirement-conflicts` | 1038-1059 | 5,298 | Open Issues and Requirement Conflicts |

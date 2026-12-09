@@ -20,7 +20,7 @@ Error handling follows one rule: **fail closed on anything that touches confiden
 - **Navigator halts** (validation warning, read-back mismatch, unexpected modal, missing save-as-draft control, or a partial-match existing row): activate no save/submit control, capture a diagnostic screenshot, and return the item for re-approval with the halt reason and per-line entry status (Req 4.34–4.36, 4.38); mark a run unconfirmed if the process dies mid-run and offer retry (≤3) or return (Req 4.29/4.30); de-duplicate against existing rows on retry (Req 4.31/4.32).
 - **Send rejected by Gmail/Chat**: return the draft unsent with the Approval revoked and the provider's error reason recorded (Req 11.15/11.16).
 - **Firmware update failure**: keep the prior image, report whether the time limit elapsed or signature verification failed, roll back on a bad post-update health window, and block a thrice-rolled-back version (Req 1.16/1.17, 23.1/23.10/23.11).
-- **Companion offline / display fault**: render `Offline`, keep capture controls, Stop_Button, and delivered Nudge headers working, and on display fault convey Face_State on the LED_Ring alone and report the fault (Req 23.7/23.8, 24.19).
+- **Companion offline / display fault**: render `Offline`, keep capture controls, the physical Stop_Button, and delivered Nudge headers working, and on display fault report the fault to the service (Req 23.7/23.8, 24.19).
 
 ### Audit and recovery
 

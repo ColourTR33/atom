@@ -1,12 +1,12 @@
 {
   "generated_from": {
     "requirements.md": {
-      "bytes": 217885,
-      "sha256": "2bcf4f2235dc65a914946000e6bbf9afaab2f551024311c2e0613cb5fca05160"
+      "bytes": 217718,
+      "sha256": "771069a763ddeaf8761f5c250070706b0b3cedf6a67fa950796d0f382512487a"
     },
     "design.md": {
-      "bytes": 89757,
-      "sha256": "10b8475be377c8767cc180b64e4cbd9bd4b7edffd4bef5b6e3fc9ec1e97d45e3"
+      "bytes": 89798,
+      "sha256": "7e57b7726a64e08fdb1097348e545a7311d22d6886eb7dbf7aa29e858578ac56"
     }
   },
   "fragments": {
@@ -17,7 +17,7 @@
         "title": "Front matter (Introduction, Glossary)",
         "start_line": 1,
         "end_line": 93,
-        "bytes": 16007,
+        "bytes": 16146,
         "requirements": []
       },
       {
@@ -26,7 +26,7 @@
         "title": "Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update",
         "start_line": 94,
         "end_line": 120,
-        "bytes": 5398,
+        "bytes": 5452,
         "requirements": [
           1
         ]
@@ -59,7 +59,7 @@
         "title": "Requirement 4: Autonomous UI Navigation Agent (UI_Navigator)",
         "start_line": 183,
         "end_line": 228,
-        "bytes": 12449,
+        "bytes": 12460,
         "requirements": [
           4
         ]
@@ -224,7 +224,7 @@
         "title": "Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion)",
         "start_line": 546,
         "end_line": 585,
-        "bytes": 13173,
+        "bytes": 12869,
         "requirements": [
           19
         ]
@@ -290,7 +290,7 @@
         "title": "Capability Story Map",
         "start_line": 722,
         "end_line": 1009,
-        "bytes": 15015,
+        "bytes": 15014,
         "requirements": []
       },
       {
@@ -299,7 +299,7 @@
         "title": "Assumptions and Open Questions",
         "start_line": 1010,
         "end_line": 1096,
-        "bytes": 19577,
+        "bytes": 19511,
         "requirements": []
       }
     ],
@@ -346,7 +346,7 @@
         "title": "Components and Interfaces",
         "start_line": 224,
         "end_line": 360,
-        "bytes": 12973,
+        "bytes": 13020,
         "requirements": []
       },
       {
@@ -400,7 +400,7 @@
         "title": "Error Handling",
         "start_line": 937,
         "end_line": 964,
-        "bytes": 4258,
+        "bytes": 4242,
         "requirements": []
       },
       {
@@ -409,7 +409,7 @@
         "title": "Testing Strategy",
         "start_line": 965,
         "end_line": 992,
-        "bytes": 3385,
+        "bytes": 3399,
         "requirements": []
       },
       {
@@ -418,7 +418,7 @@
         "title": "Build Plan",
         "start_line": 993,
         "end_line": 1031,
-        "bytes": 5816,
+        "bytes": 5812,
         "requirements": []
       },
       {

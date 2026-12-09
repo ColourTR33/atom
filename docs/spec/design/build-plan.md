@@ -30,7 +30,7 @@ Credential_Store on TPM/Secure Enclave (Req 3.5/3.6); Vault_Key generation and t
 3. **Slice C — Timesheets + UI_Navigator.** Resource-booking extraction, Timesheet_Assistant math, Navigator entry with read-back, Verification_Snapshot, stop pathways, `Time/` files (Req 4, 7, 20). Depends on Spike-A/G.
 4. **Slice D — Expenses.** Receipt_Extractor, Expense_Assistant, duplicate rule, report grouping, Navigator entry with receipt upload (Req 9).
 5. **Slice E — Calendar reminders + delivery.** Lead-time and RSVP Nudges, meeting prep, and the full delivery/throttle/Quiet_Hours/focus-suppression/snooze engine (Req 8, 13).
-6. **Slice F — Companion firmware.** Pairing lifecycle, Face_State/LED machine, Nudge headers + chime, standalone capture + chunked upload, Stop_Button kill-switch, health/OTA/rollback (Req 1.4/1.5/1.9/1.13, 19, 22, 23, 24). Depends on Spike-B/H.
+6. **Slice F — Companion firmware.** Pairing lifecycle, Face_State machine, Nudge headers + chime, standalone capture + chunked upload, Stop_Button kill-switch, health/OTA/rollback (Req 1.4/1.5/1.9/1.13, 19, 22, 23, 24). Depends on Spike-B/H.
 7. **Slice G — Offline resilience.** Offline viewing/editing, encrypted capture queue, at-most-once drain, conflict surfacing on reconnect (Req 15). Property 19 hardened here.
 8. **Slice H — Privacy, retention, deletion, audit export.** Retention timers, Meeting_Note/account deletion sagas, private-notification previews, CSV + Verification_Snapshot export (Req 12.18–12.21, 16).
 9. **Slice I — Accessibility + visual identity.** WCAG 2.2 AA pass, keyboard-only operation, screen-reader support, the Atom_Avatar asset pipeline and animations (Req 17, 18, 24 visual).

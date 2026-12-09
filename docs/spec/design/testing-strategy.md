@@ -20,7 +20,7 @@ Google Workspace ingestion (Gmail `users.watch`→Pub/Sub, Chat via Workspace Ev
 
 ### Hardware-in-the-loop (companion)
 
-Secure Boot v2 + OTA manifest verification and rollback; XTS-AES-256 flash confidentiality (raw-read returns ciphertext); 90-minute Opus buffer fit and chunked upload/erase; BLE LESC pairing with Numeric Comparison; Stop_Button <200 ms release while offline; Face_State display/LED timing within 300 ms; and the compressed-audio WER spike (Spike-B).
+Secure Boot v2 + OTA manifest verification and rollback; XTS-AES-256 flash confidentiality (raw-read returns ciphertext); 90-minute Opus buffer fit and chunked upload/erase; BLE LESC pairing with Numeric Comparison; Stop_Button <200 ms release while offline; Face_State display and Status_Colour timing within 300 ms; and the compressed-audio WER spike (Spike-B).
 
 ### Manual accessibility testing
 

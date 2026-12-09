@@ -17,7 +17,9 @@ everything sits under Unreleased.
   368x448 AMOLED, no LED ring). The glossary (`Atom_Avatar`, new `Status_Colour`,
   `LED_Ring` retired), R19 idle/thinking/quiet states, the capability story map,
   and the assumptions were updated to match. `spec check` green, format clean.
-  Design-doc prose and the R19 touch/input model remain to reconcile (COMPANION-HW).
+  Design-doc prose and the R19 touch/input model reconciled next (COMPANION-HW, below).
+
+- **Companion input model reconciled to the touch-only board** (COMPANION-HW). R19 controls are now touchscreen-based (cycle, acknowledge, and snooze Nudges; record, pause, and stop capture); the UI_Navigator kill-switch stays a physical button on the board GPIO0/BOOT pin, with a full-screen on-screen stop as an equivalent (`Stop_Button` redefined). R1/R4/R23, the glossary, assumptions, the capability story map, and the design docs (components-and-interfaces, error-handling, build-plan, testing-strategy) were updated; all rotary-encoder, record-button, and LED_Ring references removed. `spec check` and format validation pass.
 
 ### Added
 

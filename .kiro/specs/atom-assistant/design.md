@@ -356,7 +356,7 @@ Traces: Req 16.1, 16.15, 3.13/3.14. Every inference request — STT, vision, LLM
 
 ### Companion firmware subsystems (ESP32-S3)
 
-Traces: Req 1.4/1.5/1.9/1.13/1.16/1.19/1.20, 3.11/3.19–3.28, 5 (companion capture), 19 (all), 22, 23, 24 (all). Subsystems: boot/OTA (Secure Boot v2 + OTA manifest verify + rollback), secure element/flash (PSA Crypto on Mbed TLS, XTS-AES-256 flash, wrapped audio buffer), connectivity (Wi-Fi + BLE bridge selection, mTLS, cert renewal/rate-limit/concurrent-use handling), capture (I2S mono, Opus, chunked upload), input (record button, Stop_Button, rotary encoder, touchscreen), and display/LED (Atom_Avatar renderer + Face_State machine + LED_Ring). The Face_State machine mirrors `atom-core::select_primary_face_state` via shared contract vectors.
+Traces: Req 1.4/1.5/1.9/1.13/1.16/1.19/1.20, 3.11/3.19–3.28, 5 (companion capture), 19 (all), 22, 23, 24 (all). Subsystems: boot/OTA (Secure Boot v2 + OTA manifest verify + rollback), secure element/flash (PSA Crypto on Mbed TLS, XTS-AES-256 flash, wrapped audio buffer), connectivity (Wi-Fi + BLE bridge selection, mTLS, cert renewal/rate-limit/concurrent-use handling), capture (I2S mono, Opus, chunked upload), input (touchscreen controls plus the physical Stop_Button kill-switch, the board GPIO0/BOOT button), and display (Atom_Avatar renderer + Face_State machine + on-screen Status_Colour). The Face_State machine mirrors `atom-core::select_primary_face_state` via shared contract vectors.
 
 ## Data Models
 
@@ -956,7 +956,7 @@ Error handling follows one rule: **fail closed on anything that touches confiden
 - **Navigator halts** (validation warning, read-back mismatch, unexpected modal, missing save-as-draft control, or a partial-match existing row): activate no save/submit control, capture a diagnostic screenshot, and return the item for re-approval with the halt reason and per-line entry status (Req 4.34–4.36, 4.38); mark a run unconfirmed if the process dies mid-run and offer retry (≤3) or return (Req 4.29/4.30); de-duplicate against existing rows on retry (Req 4.31/4.32).
 - **Send rejected by Gmail/Chat**: return the draft unsent with the Approval revoked and the provider's error reason recorded (Req 11.15/11.16).
 - **Firmware update failure**: keep the prior image, report whether the time limit elapsed or signature verification failed, roll back on a bad post-update health window, and block a thrice-rolled-back version (Req 1.16/1.17, 23.1/23.10/23.11).
-- **Companion offline / display fault**: render `Offline`, keep capture controls, Stop_Button, and delivered Nudge headers working, and on display fault convey Face_State on the LED_Ring alone and report the fault (Req 23.7/23.8, 24.19).
+- **Companion offline / display fault**: render `Offline`, keep capture controls, the physical Stop_Button, and delivered Nudge headers working, and on display fault report the fault to the service (Req 23.7/23.8, 24.19).
 
 ### Audit and recovery
 
@@ -984,7 +984,7 @@ Google Workspace ingestion (Gmail `users.watch`→Pub/Sub, Chat via Workspace Ev
 
 ### Hardware-in-the-loop (companion)
 
-Secure Boot v2 + OTA manifest verification and rollback; XTS-AES-256 flash confidentiality (raw-read returns ciphertext); 90-minute Opus buffer fit and chunked upload/erase; BLE LESC pairing with Numeric Comparison; Stop_Button <200 ms release while offline; Face_State display/LED timing within 300 ms; and the compressed-audio WER spike (Spike-B).
+Secure Boot v2 + OTA manifest verification and rollback; XTS-AES-256 flash confidentiality (raw-read returns ciphertext); 90-minute Opus buffer fit and chunked upload/erase; BLE LESC pairing with Numeric Comparison; Stop_Button <200 ms release while offline; Face_State display and Status_Colour timing within 300 ms; and the compressed-audio WER spike (Spike-B).
 
 ### Manual accessibility testing
 
@@ -1022,7 +1022,7 @@ Credential_Store on TPM/Secure Enclave (Req 3.5/3.6); Vault_Key generation and t
 3. **Slice C — Timesheets + UI_Navigator.** Resource-booking extraction, Timesheet_Assistant math, Navigator entry with read-back, Verification_Snapshot, stop pathways, `Time/` files (Req 4, 7, 20). Depends on Spike-A/G.
 4. **Slice D — Expenses.** Receipt_Extractor, Expense_Assistant, duplicate rule, report grouping, Navigator entry with receipt upload (Req 9).
 5. **Slice E — Calendar reminders + delivery.** Lead-time and RSVP Nudges, meeting prep, and the full delivery/throttle/Quiet_Hours/focus-suppression/snooze engine (Req 8, 13).
-6. **Slice F — Companion firmware.** Pairing lifecycle, Face_State/LED machine, Nudge headers + chime, standalone capture + chunked upload, Stop_Button kill-switch, health/OTA/rollback (Req 1.4/1.5/1.9/1.13, 19, 22, 23, 24). Depends on Spike-B/H.
+6. **Slice F — Companion firmware.** Pairing lifecycle, Face_State machine, Nudge headers + chime, standalone capture + chunked upload, Stop_Button kill-switch, health/OTA/rollback (Req 1.4/1.5/1.9/1.13, 19, 22, 23, 24). Depends on Spike-B/H.
 7. **Slice G — Offline resilience.** Offline viewing/editing, encrypted capture queue, at-most-once drain, conflict surfacing on reconnect (Req 15). Property 19 hardened here.
 8. **Slice H — Privacy, retention, deletion, audit export.** Retention timers, Meeting_Note/account deletion sagas, private-notification previews, CSV + Verification_Snapshot export (Req 12.18–12.21, 16).
 9. **Slice I — Accessibility + visual identity.** WCAG 2.2 AA pass, keyboard-only operation, screen-reader support, the Atom_Avatar asset pipeline and animations (Req 17, 18, 24 visual).
