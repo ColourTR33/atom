@@ -1,0 +1,3 @@
+# Vendor firmware blobs - never commit (large binaries, not ours)
+*
+!.gitignore

@@ -28,12 +28,12 @@ or open a fragment file directly.
 | `companion` | R19 R22 R23 R24 | components-and-interfaces |
 | `workspace` | R21 | components-and-interfaces |
 
-## requirements.md  (217,346 bytes)
+## requirements.md  (217,885 bytes)
 
 | Fragment | Lines | Bytes | Title |
 |----------|-------|-------|-------|
-| `frontmatter` | 1-93 | 15,735 | Front matter (Introduction, Glossary) |
-| `R1` | 94-120 | 5,449 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
+| `frontmatter` | 1-93 | 16,007 | Front matter (Introduction, Glossary) |
+| `R1` | 94-120 | 5,398 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
 | `R2` | 121-140 | 4,909 | Requirement 2: Google Account Authorization and Granular Scope Control |
 | `R3` | 141-182 | 9,599 | Requirement 3: Hardware-Backed and Zero-Knowledge Cryptographic Security |
 | `R4` | 183-228 | 12,449 | Requirement 4: Autonomous UI Navigation Agent (UI_Navigator) |
@@ -49,16 +49,16 @@ or open a fragment file directly.
 | `R14` | 442-463 | 6,509 | Requirement 14: Cross-Device Synchronization |
 | `R15` | 464-484 | 7,318 | Requirement 15: Offline Resilience |
 | `R16` | 485-507 | 8,234 | Requirement 16: Privacy, Retention, Zero-Training AI, and Deletion |
-| `R17` | 508-524 | 2,840 | Requirement 17: 1950s Atom Visual Identity |
-| `R18` | 525-543 | 6,135 | Requirement 18: Accessibility |
-| `R19` | 544-583 | 13,096 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
-| `R20` | 584-600 | 3,386 | Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping |
-| `R21` | 601-647 | 10,054 | Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local) |
-| `R22` | 648-674 | 9,424 | Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response |
-| `R23` | 675-692 | 4,125 | Requirement 23: Companion Firmware, Health, and Offline Behaviour |
-| `R24` | 693-719 | 6,341 | Requirement 24: Companion Display States and Status Indication |
-| `story-map` | 720-1007 | 14,975 | Capability Story Map |
-| `assumptions` | 1008-1094 | 19,603 | Assumptions and Open Questions |
+| `R17` | 508-526 | 3,445 | Requirement 17: Atom Visual Identity |
+| `R18` | 527-545 | 6,135 | Requirement 18: Accessibility |
+| `R19` | 546-585 | 13,173 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
+| `R20` | 586-602 | 3,386 | Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping |
+| `R21` | 603-649 | 10,054 | Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local) |
+| `R22` | 650-676 | 9,424 | Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response |
+| `R23` | 677-694 | 4,125 | Requirement 23: Companion Firmware, Health, and Offline Behaviour |
+| `R24` | 695-721 | 5,963 | Requirement 24: Companion Display States and Status Indication |
+| `story-map` | 722-1009 | 15,015 | Capability Story Map |
+| `assumptions` | 1010-1096 | 19,577 | Assumptions and Open Questions |
 
 ## design.md  (89,757 bytes)
 

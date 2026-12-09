@@ -191,13 +191,13 @@ friction:
   - "nothing to recognise at a glance"
   - "no visual signal that the assistant is working"
 improvement_options:
-  - "adopt a 1950s style atom face as icon, in-app avatar, and companion face"
-  - "animate the electron orbits while Atom is processing, recording, or navigating"
+  - "adopt a glossy minimalist face with two expressive eyes as icon, in-app avatar, and companion face"
+  - "animate the eyes and face colour while Atom is processing, recording, or navigating"
   - "supply light, dark, and tinted variants in every platform icon size"
 acceptance_criteria:
-  - "the avatar depicts a smiling nucleus face with three elliptical orbits"
+  - "the avatar depicts a glossy rounded face with two expressive eyes"
   - "the avatar is the application icon on all three platforms"
-  - "the orbits animate while a request is processing"
+  - "the eyes and face colour animate while a request is processing"
   - "the avatar meets a 3:1 contrast ratio against every background it appears on"
 value: "one recognisable identity for Atom across desktop, mobile, and the desk companion"
 notes: "traces to Requirements 17 and 24"

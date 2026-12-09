@@ -1,8 +1,8 @@
 {
   "generated_from": {
     "requirements.md": {
-      "bytes": 217346,
-      "sha256": "4c273f267b40eeaee69d2a85d4f27268a9ca50badc32c569aa30f88f7dc52d10"
+      "bytes": 217885,
+      "sha256": "2bcf4f2235dc65a914946000e6bbf9afaab2f551024311c2e0613cb5fca05160"
     },
     "design.md": {
       "bytes": 89757,
@@ -17,7 +17,7 @@
         "title": "Front matter (Introduction, Glossary)",
         "start_line": 1,
         "end_line": 93,
-        "bytes": 15735,
+        "bytes": 16007,
         "requirements": []
       },
       {
@@ -26,7 +26,7 @@
         "title": "Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update",
         "start_line": 94,
         "end_line": 120,
-        "bytes": 5449,
+        "bytes": 5398,
         "requirements": [
           1
         ]
@@ -199,10 +199,10 @@
       {
         "id": "R17",
         "file": "requirements/R17.md",
-        "title": "Requirement 17: 1950s Atom Visual Identity",
+        "title": "Requirement 17: Atom Visual Identity",
         "start_line": 508,
-        "end_line": 524,
-        "bytes": 2840,
+        "end_line": 526,
+        "bytes": 3445,
         "requirements": [
           17
         ]
@@ -211,8 +211,8 @@
         "id": "R18",
         "file": "requirements/R18.md",
         "title": "Requirement 18: Accessibility",
-        "start_line": 525,
-        "end_line": 543,
+        "start_line": 527,
+        "end_line": 545,
         "bytes": 6135,
         "requirements": [
           18
@@ -222,9 +222,9 @@
         "id": "R19",
         "file": "requirements/R19.md",
         "title": "Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion)",
-        "start_line": 544,
-        "end_line": 583,
-        "bytes": 13096,
+        "start_line": 546,
+        "end_line": 585,
+        "bytes": 13173,
         "requirements": [
           19
         ]
@@ -233,8 +233,8 @@
         "id": "R20",
         "file": "requirements/R20.md",
         "title": "Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping",
-        "start_line": 584,
-        "end_line": 600,
+        "start_line": 586,
+        "end_line": 602,
         "bytes": 3386,
         "requirements": [
           20
@@ -244,8 +244,8 @@
         "id": "R21",
         "file": "requirements/R21.md",
         "title": "Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local)",
-        "start_line": 601,
-        "end_line": 647,
+        "start_line": 603,
+        "end_line": 649,
         "bytes": 10054,
         "requirements": [
           21
@@ -255,8 +255,8 @@
         "id": "R22",
         "file": "requirements/R22.md",
         "title": "Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response",
-        "start_line": 648,
-        "end_line": 674,
+        "start_line": 650,
+        "end_line": 676,
         "bytes": 9424,
         "requirements": [
           22
@@ -266,8 +266,8 @@
         "id": "R23",
         "file": "requirements/R23.md",
         "title": "Requirement 23: Companion Firmware, Health, and Offline Behaviour",
-        "start_line": 675,
-        "end_line": 692,
+        "start_line": 677,
+        "end_line": 694,
         "bytes": 4125,
         "requirements": [
           23
@@ -277,9 +277,9 @@
         "id": "R24",
         "file": "requirements/R24.md",
         "title": "Requirement 24: Companion Display States and Status Indication",
-        "start_line": 693,
-        "end_line": 719,
-        "bytes": 6341,
+        "start_line": 695,
+        "end_line": 721,
+        "bytes": 5963,
         "requirements": [
           24
         ]
@@ -288,18 +288,18 @@
         "id": "story-map",
         "file": "requirements/story-map.md",
         "title": "Capability Story Map",
-        "start_line": 720,
-        "end_line": 1007,
-        "bytes": 14975,
+        "start_line": 722,
+        "end_line": 1009,
+        "bytes": 15015,
         "requirements": []
       },
       {
         "id": "assumptions",
         "file": "requirements/assumptions.md",
         "title": "Assumptions and Open Questions",
-        "start_line": 1008,
-        "end_line": 1094,
-        "bytes": 19603,
+        "start_line": 1010,
+        "end_line": 1096,
+        "bytes": 19577,
         "requirements": []
       }
     ],

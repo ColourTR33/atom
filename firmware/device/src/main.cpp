@@ -1,0 +1,385 @@
+// Atom companion face - Waveshare ESP32-S3-Touch-AMOLED-1.8 (V2, CO5300 QSPI).
+// Stage B (optimised): living face in a PSRAM framebuffer, pushed in one QSPI
+// transfer (no seams/tearing). Glossy squircle + two expressive tilted oval
+// eyes, randomised blink, idle gaze, per-Face_State colour wash. Expressions
+// and colours mirror firmware/face/preview/companion.html + face-model.mjs.
+//
+// Perf approach: the squircle shading and the aura falloff are precomputed once
+// at boot. Background+aura+face are baked into a cache that is rebuilt only when
+// the colour changes (or in the pulsing states); every frame just copies the
+// cache and redraws the eyes, which are the only fast-moving element.
+#include <Arduino.h>
+#include <Arduino_GFX_Library.h>
+#include <math.h>
+#include <string.h>
+
+// ---- QSPI pins (Waveshare Mylibrary/pin_config.h) ----
+#define PIN_LCD_CS    12
+#define PIN_LCD_SCLK  11
+#define PIN_LCD_SDIO0  4
+#define PIN_LCD_SDIO1  5
+#define PIN_LCD_SDIO2  6
+#define PIN_LCD_SDIO3  7
+#ifndef LCD_WIDTH
+#define LCD_WIDTH  368
+#endif
+#ifndef LCD_HEIGHT
+#define LCD_HEIGHT 448
+#endif
+
+Arduino_DataBus *bus = new Arduino_ESP32QSPI(
+    PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_SDIO0, PIN_LCD_SDIO1, PIN_LCD_SDIO2, PIN_LCD_SDIO3);
+Arduino_CO5300 *gfx = new Arduino_CO5300(
+    bus, GFX_NOT_DEFINED, 0, LCD_WIDTH, LCD_HEIGHT, 16, 0, 0, 0);
+
+static const int   W = LCD_WIDTH, H = LCD_HEIGHT;
+static const float CXf = W * 0.5f, CYf = H * 0.5f;
+
+// face geometry (soft squircle) and eyes
+static const float FACE_HW = 152, FACE_HH = 150, FACE_R = 120;
+static const float EYE_HW = 20, EYE_HH = 46, EYE_R = 20, EYE_DX = 50, EYE_DY = -34;
+
+// ---- buffers (all PSRAM) ----
+static uint16_t *fb = nullptr;        // frame pushed to the panel
+static uint16_t *bgCache = nullptr;   // baked bg + aura + face
+static uint16_t *dst = nullptr;       // current blend target (fb or bgCache)
+
+static uint8_t  *faceCov = nullptr;   // precomputed squircle coverage (0..255)
+static uint16_t *faceBase = nullptr;  // precomputed squircle shaded colour (RGB565)
+static int FX0, FY0, FBW, FBH;        // face map placement + size
+
+static uint8_t  *auraA = nullptr;     // precomputed aura falloff (0..255)
+static int AX0, AY0, ABS_;            // aura box origin + size (square)
+static const float AURA_R = 176.0f;
+
+static const uint16_t BG565 = (uint16_t)(((0x0c & 0xF8) << 8) | ((0x0c & 0xFC) << 3) | (0x0f >> 3));
+
+static inline uint16_t pack565(int r, int g, int b) {
+  return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+// alpha is 0..256 (fixed point); dst is the active buffer
+static inline void blendPx(int x, int y, int r, int g, int b, int a) {
+  if ((unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H) return;
+  if (a <= 0) return; if (a > 256) a = 256;
+  uint16_t *p = &dst[y * W + x];
+  int dr = ((*p >> 11) & 0x1F) << 3, dg = ((*p >> 5) & 0x3F) << 2, db = (*p & 0x1F) << 3;
+  int ia = 256 - a;
+  *p = pack565((r * a + dr * ia) >> 8, (g * a + dg * ia) >> 8, (b * a + db * ia) >> 8);
+}
+static inline void addPx(int x, int y, int r, int g, int b, int a) {   // a 0..256
+  if ((unsigned)x >= (unsigned)W || (unsigned)y >= (unsigned)H) return;
+  if (a <= 0) return;
+  uint16_t *p = &dst[y * W + x];
+  int dr = ((*p >> 11) & 0x1F) << 3, dg = ((*p >> 5) & 0x3F) << 2, db = (*p & 0x1F) << 3;
+  int nr = dr + ((r * a) >> 8), ng = dg + ((g * a) >> 8), nb = db + ((b * a) >> 8);
+  if (nr > 255) nr = 255; if (ng > 255) ng = 255; if (nb > 255) nb = 255;
+  *p = pack565(nr, ng, nb);
+}
+static inline float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+static void fillBg(uint16_t *buf) {
+  uint32_t two = ((uint32_t)BG565 << 16) | BG565;
+  uint32_t *p = (uint32_t *)buf; int n = (W * H) >> 1;
+  for (int i = 0; i < n; i++) p[i] = two;
+}
+
+// ---- one-time precompute ----
+static void buildFaceMap() {
+  FX0 = (int)(CXf - FACE_HW) - 1; FY0 = (int)(CYf - FACE_HH) - 1;
+  FBW = (int)(2 * FACE_HW) + 3;   FBH = (int)(2 * FACE_HH) + 3;
+  float lcx = CXf - FX0, lcy = CYf - FY0;
+  float bx = FACE_HW - FACE_R, by = FACE_HH - FACE_R;
+  for (int py = 0; py < FBH; py++) {
+    for (int px = 0; px < FBW; px++) {
+      float qx = fabsf(px - lcx) - bx, qy = fabsf(py - lcy) - by;
+      float mx = qx > 0 ? qx : 0, my = qy > 0 ? qy : 0;
+      float inside = fmaxf(qx, qy); if (inside > 0) inside = 0;
+      float d = sqrtf(mx * mx + my * my) + inside - FACE_R;
+      float cov = 0.5f - d; cov = clamp01(cov);
+      int i = py * FBW + px;
+      faceCov[i] = (uint8_t)(cov * 255.0f);
+      // shaded base: vertical gradient + top-left gloss
+      float t = (float)py / FBH;
+      int base = 255 - (int)(t * 16.0f);
+      int r = base, g = base, b = base + 6; if (b > 255) b = 255;
+      float gx = px - lcx * 0.60f, gy = py - lcy * 0.54f;
+      float gloss = 1.0f - (gx * gx + gy * gy) / (FACE_HW * FACE_HW * 0.42f);
+      if (gloss > 0) { int ga = (int)(gloss * 55); r += ga; g += ga; b += ga;
+        if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; }
+      faceBase[i] = pack565(r, g, b);
+    }
+  }
+}
+static void buildAura() {
+  ABS_ = (int)(2 * AURA_R) + 1;
+  AX0 = (int)(CXf - AURA_R); AY0 = (int)(CYf - AURA_R);
+  float R2 = AURA_R * AURA_R;
+  for (int py = 0; py < ABS_; py++) {
+    for (int px = 0; px < ABS_; px++) {
+      float dx = px - AURA_R, dy = py - AURA_R, d2 = dx * dx + dy * dy;
+      float a = 0;
+      if (d2 < R2) { float f = 1.0f - d2 / R2; f *= f; a = f * 255.0f; }
+      auraA[py * ABS_ + px] = (uint8_t)a;
+    }
+  }
+}
+
+// ---- eyes (small, so SDF per frame is cheap); draw into dst (= fb) ----
+static const int EYE_R_COL = 22, EYE_G_COL = 22, EYE_B_COL = 28;
+
+static void drawEyePill(float cx, float cy, float hw, float hh, float rad, float tilt) {
+  if (hh < 0.6f) hh = 0.6f;
+  if (rad > hw) rad = hw; if (rad > hh) rad = hh;
+  float ct = cosf(tilt), st = sinf(tilt);
+  float ext = sqrtf(hw * hw + hh * hh) + 2;
+  int x0 = (int)(cx - ext); if (x0 < 0) x0 = 0;
+  int x1 = (int)(cx + ext); if (x1 > W - 1) x1 = W - 1;
+  int y0 = (int)(cy - ext); if (y0 < 0) y0 = 0;
+  int y1 = (int)(cy + ext); if (y1 > H - 1) y1 = H - 1;
+  float bx = hw - rad, by = hh - rad; if (bx < 0) bx = 0; if (by < 0) by = 0;
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      float dx = x - cx, dy = y - cy;
+      float lx = dx * ct + dy * st, ly = -dx * st + dy * ct;
+      float px = fabsf(lx) - bx, py = fabsf(ly) - by;
+      float mx = px > 0 ? px : 0, my = py > 0 ? py : 0;
+      float inside = fmaxf(px, py); if (inside > 0) inside = 0;
+      float d = sqrtf(mx * mx + my * my) + inside - rad;
+      float cov = 0.5f - d; if (cov <= 0) continue; if (cov > 1) cov = 1;
+      blendPx(x, y, EYE_R_COL, EYE_G_COL, EYE_B_COL, (int)(cov * 256));
+    }
+  }
+}
+static void drawEyeHappy(float cx, float cy, float R) {
+  float cy2 = cy - 0.55f * R;
+  int x0 = (int)(cx - R - 1); if (x0 < 0) x0 = 0;
+  int x1 = (int)(cx + R + 1); if (x1 > W - 1) x1 = W - 1;
+  int y0 = (int)(cy - R - 1); if (y0 < 0) y0 = 0;
+  int y1 = (int)(cy + R + 1); if (y1 > H - 1) y1 = H - 1;
+  for (int y = y0; y <= y1; y++) {
+    for (int x = x0; x <= x1; x++) {
+      float d1 = sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy)) - R;
+      float d2 = sqrtf((x - cx) * (x - cx) + (y - cy2) * (y - cy2)) - R;
+      float covIn = 0.5f - d1; if (covIn > 1) covIn = 1;
+      float covOut = 0.5f + d2; if (covOut > 1) covOut = 1;
+      float cov = covIn < covOut ? covIn : covOut; if (cov <= 0) continue;
+      blendPx(x, y, EYE_R_COL, EYE_G_COL, EYE_B_COL, (int)(cov * 256));
+    }
+  }
+}
+
+// ---- Face_State expression table (companion.html EX + face-model colours) ----
+enum { SH_PILL = 0, SH_HAPPY = 1, SH_CLOSED = 2 };
+struct Expr {
+  const char *name; uint8_t cr, cg, cb;
+  float open, tiltL, tiltR, gx, gy, glowA, tintA;
+  uint8_t shape; bool pulse, shake;
+};
+static const Expr EXPR[] = {
+  {"idle",      138,144,160, 0.92f, -8,  8,   0,  0, 0.12f, 0.00f, SH_PILL,  false,false},
+  {"thinking",   46,134,222, 0.55f, -4, -4,  -7, -8, 0.85f, 0.12f, SH_PILL,  true, false},
+  {"nudge",     245,166, 35, 1.00f,  0,  0,   0,  0, 0.90f, 0.14f, SH_HAPPY, false,false},
+  {"recording", 215, 38, 61, 1.08f,  0,  0,   0,  0, 1.00f, 0.20f, SH_PILL,  true, false},
+  {"working",   108, 74,182, 0.50f,  6, -6,   0,  0, 0.90f, 0.14f, SH_PILL,  false,false},
+  {"quiet",      59, 53, 97, 1.00f,  0,  0,   0,  0, 0.30f, 0.14f, SH_CLOSED,false,false},
+  {"error",     244, 96, 54, 0.60f, 16,-16,   0,  0, 0.95f, 0.16f, SH_PILL,  false,true },
+  {"offline",   154,160,166, 1.00f,  0,  0,   0,  0, 0.28f, 0.20f, SH_CLOSED,false,false},
+};
+static const int N_EXPR = sizeof(EXPR) / sizeof(EXPR[0]);
+#define IDX_IDLE 0
+
+static int   curState = IDX_IDLE;
+static float aOpen = 0.92f, aTiltL = -8, aTiltR = 8, aGx = 0, aGy = 0;
+static float aGlow = 0.12f, aTint = 0, aR = 138, aG = 144, aB = 160;
+static uint8_t curShape = SH_PILL; static bool curPulse = false;
+static float blinkF = 1.0f, gazeTx = 0, gazeTy = 0, shakeEnv = 0;
+// last baked params (to decide when a rebake is needed)
+static float bR = -1, bG = 0, bB = 0, bTint = -1, bGlow = -1;
+static bool fullDirty = true;               // whole frame changed this frame?
+static const int EYB0 = 100, EYB1 = 276;    // eye band rows (only these move frame-to-frame)
+
+static void approach(float &v, float t, float k) { v += (t - v) * k; }
+static void setState(int s) {
+  if (s < 0 || s >= N_EXPR) s = IDX_IDLE;
+  curState = s; curShape = EXPR[s].shape; curPulse = EXPR[s].pulse;
+  if (EXPR[s].shake) shakeEnv = 1.0f;
+}
+static void updateAnim(float dt) {
+  const Expr &e = EXPR[curState];
+  float k = clamp01(dt * 8.0f);
+  approach(aOpen, e.open, k); approach(aTiltL, e.tiltL, k); approach(aTiltR, e.tiltR, k);
+  approach(aGx, e.gx + gazeTx, k); approach(aGy, e.gy + gazeTy, k);
+  approach(aGlow, e.glowA, k); approach(aTint, e.tintA, k);
+  approach(aR, e.cr, k); approach(aG, e.cg, k); approach(aB, e.cb, k);
+  if (shakeEnv > 0) { shakeEnv -= dt * 1.6f; if (shakeEnv < 0) shakeEnv = 0; }
+}
+
+// bake bg + aura + face into bgCache using the current colour and given glow
+static void bakeScene(float glow) {
+  dst = bgCache;
+  fillBg(bgCache);
+  int intenI = (int)(glow * 256.0f); if (intenI < 0) intenI = 0; if (intenI > 256) intenI = 256;
+  int ir = (int)aR, ig = (int)aG, ib = (int)aB;
+  int aw = (int)(intenI * 205 / 256);   // peak aura alpha scale
+  for (int py = 0; py < ABS_; py++) {
+    int sy = AY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
+    const uint8_t *row = &auraA[py * ABS_];
+    for (int px = 0; px < ABS_; px++) {
+      int a = row[px]; if (!a) continue;
+      addPx(AX0 + px, sy, ir, ig, ib, (a * aw) >> 8);
+    }
+  }
+  float et = aTint * 2.6f; if (et > 0.6f) et = 0.6f; int tintI = (int)(et * 256.0f); if (tintI < 0) tintI = 0; if (tintI > 256) tintI = 256;
+  for (int py = 0; py < FBH; py++) {
+    int sy = FY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
+    const uint8_t *cr = &faceCov[py * FBW];
+    const uint16_t *cb = &faceBase[py * FBW];
+    for (int px = 0; px < FBW; px++) {
+      int cov = cr[px]; if (!cov) continue;
+      uint16_t base = cb[px];
+      int br = ((base >> 11) & 0x1F) << 3, bg = ((base >> 5) & 0x3F) << 2, bb = (base & 0x1F) << 3;
+      int r = br + (((ir - br) * tintI) >> 8);
+      int g = bg + (((ig - bg) * tintI) >> 8);
+      int b = bb + (((ib - bb) * tintI) >> 8);
+      blendPx(FX0 + px, sy, r, g, b, cov == 255 ? 256 : cov);
+    }
+  }
+  bR = aR; bG = aG; bB = aB; bTint = aTint; bGlow = glow;
+}
+
+static void renderFrame() {
+  float t = millis() / 1000.0f;
+  float glow = aGlow;
+  bool rebake = false;
+  if (curPulse) { glow *= 0.72f + 0.28f * sinf(t * (2 * PI / 1.4f)); rebake = true; }
+  float delta = fabsf(aR - bR) + fabsf(aG - bG) + fabsf(aB - bB)
+              + fabsf(aTint - bTint) * 300.0f + fabsf(glow - bGlow) * 300.0f;
+  if (delta > 1.5f) rebake = true;
+  if (rebake) {
+    bakeScene(glow);
+    memcpy(fb, bgCache, (size_t)W * H * 2);
+    fullDirty = true;
+  } else {
+    // only the eye band changes frame-to-frame; restore just that strip
+    memcpy(&fb[EYB0 * W], &bgCache[EYB0 * W], (size_t)(EYB1 - EYB0) * W * 2);
+    fullDirty = false;
+  }
+  dst = fb;
+
+  float breathe = sinf(t * (2 * PI / 5.2f)) * 2.0f;             // subtle eye bob
+  float shakeX = shakeEnv > 0 ? sinf(t * 42.0f) * 5.0f * shakeEnv : 0;
+  float ex = CXf + aGx + shakeX, ey = CYf + EYE_DY + aGy + breathe;
+  if (curShape == SH_CLOSED) {
+    drawEyePill(ex - EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
+    drawEyePill(ex + EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
+  } else if (curShape == SH_HAPPY) {
+    drawEyeHappy(ex - EYE_DX, ey, EYE_HW + 2);
+    drawEyeHappy(ex + EYE_DX, ey, EYE_HW + 2);
+  } else {
+    float hh = EYE_HH * aOpen * blinkF;
+    drawEyePill(ex - EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltL * (float)(PI / 180.0));
+    drawEyePill(ex + EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltR * (float)(PI / 180.0));
+  }
+}
+
+// ---- schedulers ----
+static unsigned long nextBlinkAt = 0, blinkT0 = 0;
+static int  blinkStage = 0;
+static bool pendingDouble = false;
+static unsigned long nextGazeAt = 0, gazeUntil = 0;
+static bool gazing = false;
+static unsigned long nextAutoAt = 0;
+static bool demoActive = true;
+static unsigned long lastFrame = 0, fpsT0 = 0;
+static int frames = 0; static unsigned long accR = 0, accP = 0;
+
+static long rnd(long a, long b) { return a + (long)random(b - a); }
+
+static void updateBlink(unsigned long now) {
+  if (blinkStage == 0) { if (now >= nextBlinkAt) { blinkStage = 1; blinkT0 = now; } else { blinkF = 1.0f; return; } }
+  if (blinkStage == 1) { float p = (now - blinkT0) / 90.0f; if (p >= 1) { p = 1; blinkStage = 2; blinkT0 = now; } blinkF = 1.0f - 0.92f * p; }
+  else if (blinkStage == 2) {
+    float p = (now - blinkT0) / 110.0f;
+    if (p >= 1) { blinkStage = 0; blinkF = 1.0f;
+      if (pendingDouble) { pendingDouble = false; nextBlinkAt = now + rnd(2600, 7200); }
+      else if (random(100) < 22) { pendingDouble = true; nextBlinkAt = now + 150; }
+      else nextBlinkAt = now + rnd(2600, 7200);
+      return;
+    }
+    blinkF = 0.08f + 0.92f * p;
+  }
+}
+static void updateGaze(unsigned long now) {
+  const Expr &e = EXPR[curState];
+  bool fixed = (e.gx != 0 || e.gy != 0);
+  if (now >= nextGazeAt) {
+    if (fixed) { gazeTx = 0; gazeTy = 0; }
+    else if (random(4) == 0) { gazeTx = 0; gazeTy = 0; }
+    else { gazeTx = rnd(-24, 25); gazeTy = rnd(-16, 11); }
+    nextGazeAt = now + rnd(900, 2200);
+  }
+}
+static void updateAuto(unsigned long now) {
+  if (!demoActive || now < nextAutoAt) return;
+  if (curState == IDX_IDLE) { setState((int)rnd(1, N_EXPR)); nextAutoAt = now + rnd(1800, 3600); }
+  else { setState(IDX_IDLE); nextAutoAt = now + rnd(2600, 5200); }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.println();
+  Serial.println("[atom] Stage B (optimised) booting");
+  Serial.printf("[atom] PSRAM total=%u free=%u\n", (unsigned)ESP.getPsramSize(), (unsigned)ESP.getFreePsram());
+
+  if (!gfx->begin(80000000)) Serial.println("[atom] gfx->begin() FAILED");
+  else Serial.println("[atom] gfx->begin(80MHz) ok");
+  gfx->setBrightness(255);
+  gfx->fillScreen(RGB565_BLACK);
+
+  FBW = (int)(2 * FACE_HW) + 3; FBH = (int)(2 * FACE_HH) + 3;
+  ABS_ = (int)(2 * AURA_R) + 1;
+  fb       = (uint16_t *)ps_malloc((size_t)W * H * 2);
+  bgCache  = (uint16_t *)ps_malloc((size_t)W * H * 2);
+  faceCov  = (uint8_t  *)ps_malloc((size_t)FBW * FBH);
+  faceBase = (uint16_t *)ps_malloc((size_t)FBW * FBH * 2);
+  auraA    = (uint8_t  *)ps_malloc((size_t)ABS_ * ABS_);
+  if (!fb || !bgCache || !faceCov || !faceBase || !auraA) {
+    Serial.println("[atom] FATAL: PSRAM allocation failed"); return;
+  }
+  Serial.println("[atom] buffers allocated; precomputing...");
+  buildFaceMap();
+  buildAura();
+
+  randomSeed(esp_random());
+  setState(IDX_IDLE);
+
+  unsigned long now = millis();
+  nextBlinkAt = now + rnd(1500, 3500);
+  nextGazeAt  = now + rnd(2500, 6000);
+  nextAutoAt  = now + 2500;
+  lastFrame = fpsT0 = now;
+  Serial.println("[atom] setup done");
+}
+
+void loop() {
+  if (!fb) { Serial.println("[atom] no framebuffer"); delay(2000); return; }
+  unsigned long now = millis();
+  float dt = (now - lastFrame) / 1000.0f; if (dt > 0.1f) dt = 0.1f; lastFrame = now;
+
+  updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
+  unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;
+  unsigned long p0 = micros();
+  if (fullDirty) gfx->draw16bitRGBBitmap(0, 0, fb, W, H);
+  else gfx->draw16bitRGBBitmap(0, EYB0, &fb[EYB0 * W], W, EYB1 - EYB0);
+  accP += micros() - p0;
+
+  frames++;
+  if (now - fpsT0 >= 2000) {
+    int f = frames ? frames : 1;
+    Serial.printf("[atom] %s ~%d fps  render=%luus push=%luus\n", EXPR[curState].name, frames / 2, accR / f, accP / f);
+    frames = 0; accR = 0; accP = 0; fpsT0 = now;
+  }
+  long spare = 30 - (long)(millis() - now);
+  if (spare > 0) delay(spare);
+}
