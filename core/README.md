@@ -31,6 +31,7 @@ cd core && node --test        # or: node --test core/*.test.ts
 | `face-state.ts` | 3.20 | 21 (Face_State precedence + overlays) |
 | `nudge-schedule.ts` | 11.3, 11.4 | delivery engine: urgent bypass, quiet-hours/focus, hourly cap, rank order |
 | `audit-export.ts` | 14.4 | Audit_Log retention + UTC-range RFC-4180 CSV export (via csv.ts) |
+| `reply-recipients.ts` | 8.4, 8.5 | 22 (reply recipients are structural, not from content) |
 
 `_prop.ts` is the seeded PRNG + generative runner (no external dependencies).
 
