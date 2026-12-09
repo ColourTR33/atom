@@ -45,3 +45,11 @@ protected overlays, distinctness) are fixed by Requirement 24.
 LVGL rendering on the real display, the I2S microphone path, the dual-OTA
 partition layout with the encrypted audio buffer, Secure Boot v2, and BLE.
 These are the rest of task 12, sequenced after the Phase 1 walking skeleton.
+## The living face (new default)
+
+`preview/companion.html` is the current device face: a glossy white face with
+two dark eyes that breathe, glance around, blink on a randomised rhythm, and
+wash with the Face_State colour when an event fires. `node firmware/face/serve.mjs`
+now opens it. This supersedes the 1950s-atom-with-orbits concept for the device
+(Requirements 17 and 24, to be reconciled); the atom version remains at
+`preview/index.html`.

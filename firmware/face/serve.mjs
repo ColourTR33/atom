@@ -13,7 +13,7 @@ const TYPES = { ".html":"text/html; charset=utf-8", ".mjs":"text/javascript",
 const server = createServer(async (req, res) => {
   try {
     let p = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    if (p === "/") p = "/preview/index.html";
+    if (p === "/") p = "/preview/companion.html";
     const file = normalize(join(ROOT, p));
     if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end("forbidden"); }
     const body = await readFile(file);

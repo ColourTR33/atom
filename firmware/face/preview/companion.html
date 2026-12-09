@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atom companion face</title>
+<style>
+  :root {
+    --glow: #6b7280; --glowA: 0.0; --tint: #000000; --tintA: 0;
+    --bg: #0c0c0f; --faceLo: #e6e6ee;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: radial-gradient(130% 130% at 50% 18%, #17171d 0%, var(--bg) 60%);
+    color: #e8e8ef; font-family: "Century Gothic", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 100%; }
+
+  .scene { position: relative; width: 360px; height: 360px; display: grid; place-items: center; }
+
+  /* coloured aura that washes in when an event fires */
+  .aura { position: absolute; width: 300px; height: 300px; border-radius: 50%;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
+    opacity: var(--glowA); filter: blur(14px); transition: opacity .6s ease, background .6s ease; }
+  .face.pulse ~ .aura, .aura.pulse { animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: calc(var(--glowA) * .55); } 50% { opacity: var(--glowA); } }
+
+  .face-wrap { animation: breathe 5.2s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-6px) scale(1.012); } }
+
+  .face { position: relative; width: 260px; height: 260px; border-radius: 46% / 48%;
+    background:
+      radial-gradient(120% 120% at 36% 30%, #ffffff 0%, #fbfbfe 46%, var(--faceLo) 100%);
+    box-shadow: 0 26px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04) inset,
+      0 0 60px 6px color-mix(in srgb, var(--glow) calc(var(--glowA) * 100%), transparent);
+    transition: box-shadow .6s ease, background .6s ease;
+    display: grid; place-items: center; overflow: hidden; }
+  /* subtle event tint washed over the white face */
+  .face::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--tint); opacity: var(--tintA); transition: opacity .6s ease, background .6s ease; mix-blend-mode: multiply; }
+  /* glossy top-left highlight */
+  .face::before { content: ""; position: absolute; width: 120px; height: 90px; left: 40px; top: 34px;
+    background: radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.95), rgba(255,255,255,0));
+    filter: blur(4px); border-radius: 50%; }
+  .face.shake { animation: shake .4s ease-in-out 2; }
+  @keyframes shake { 0%,100%{ transform: translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
+
+  .eyes { position: relative; display: flex; gap: 46px; transform: translate(0,0); transition: transform .6s ease; z-index: 2; }
+  .eye { width: 34px; height: 76px; background: #16161c; border-radius: 17px;
+    transform-origin: center; transition: transform .16s ease, height .4s ease, width .4s ease, border-radius .4s ease, background .5s ease; }
+  .eye.happy { height: 30px; width: 44px; background: transparent;
+    border: 0; border-top: 13px solid #16161c; border-radius: 44px 44px 0 0; }
+  .eye.closed { height: 10px; border-radius: 6px; }
+
+  body.reduced .face-wrap, body.reduced .aura.pulse, body.reduced .face.shake { animation: none !important; }
+
+  .panel { display: flex; flex-wrap: wrap; gap: 8px; max-width: 520px; justify-content: center; }
+  button { font: inherit; font-size: 13px; letter-spacing: .04em; color: #e8e8ef;
+    background: #1c1c22; border: 1px solid #2d2d36; border-radius: 999px; padding: 7px 14px; cursor: pointer;
+    transition: background .2s, border-color .2s; }
+  button:hover { background: #262630; }
+  button.on { background: #e8e8ef; color: #15151a; border-color: #e8e8ef; }
+  .toggles { display: flex; gap: 16px; font-size: 13px; opacity: .8; }
+  label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .caption { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .5; min-height: 1em; }
+</style>
+</head>
+<body>
+  <div class="scene">
+    <div class="face-wrap">
+      <div class="face" id="face">
+        <div class="eyes" id="eyes">
+          <div class="eye left" id="eyeL"></div>
+          <div class="eye right" id="eyeR"></div>
+        </div>
+      </div>
+    </div>
+    <div class="aura" id="aura"></div>
+  </div>
+  <div class="caption" id="caption">idle</div>
+  <div class="panel" id="events"></div>
+  <div class="toggles">
+    <label><input type="checkbox" id="auto"> Auto events</label>
+    <label><input type="checkbox" id="reduced"> Reduced motion</label>
+  </div>
+<script type="module">
+import { BY_ID } from "../face-model.mjs";
+
+const face = document.getElementById("face");
+const eyes = document.getElementById("eyes");
+const eyeL = document.getElementById("eyeL");
+const eyeR = document.getElementById("eyeR");
+const aura = document.getElementById("aura");
+const caption = document.getElementById("caption");
+const root = document.documentElement;
+const reduced = () => document.body.classList.contains("reduced");
+
+const NEUTRAL = "#8a90a0";
+const colour = (id) => (id === "idle" || !BY_ID[id]) ? NEUTRAL : BY_ID[id].led.color;
+
+// Per-state eye expression and colour wash. Event colours come from the shared
+// face-model; idle is intentionally neutral so colour only appears on an event.
+const EX = {
+  idle:          { shape:"pill",   open:0.92, tiltL:-8,  tiltR:8,   gaze:[0,0],   glowA:.12, tintA:0,   label:"idle" },
+  thinking:      { shape:"pill",   open:0.55, tiltL:-4,  tiltR:-4,  gaze:[-7,-8], glowA:.85, tintA:.12, label:"thinking" },
+  nudge_pending: { shape:"happy",  open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.9,  tintA:.14, label:"nudge" },
+  recording:     { shape:"pill",   open:1.08, tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:1,   tintA:.2,  label:"recording", pulse:true },
+  ui_navigator:  { shape:"pill",   open:0.5,  tiltL:6,   tiltR:-6,  gaze:[0,0],   glowA:.9,  tintA:.14, label:"working" },
+  quiet_hours:   { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.3,  tintA:.14, label:"quiet hours" },
+  error:         { shape:"pill",   open:0.6,  tiltL:16,  tiltR:-16, gaze:[0,0],   glowA:.95, tintA:.16, label:"error", shake:true },
+  offline:       { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.28, tintA:.2,  label:"offline" },
+};
+const ORDER = ["idle","thinking","nudge_pending","recording","ui_navigator","quiet_hours","error","offline"];
+
+let open = 0.92, tiltL = -8, tiltR = 8, blink = 1, current = "idle";
+
+const applyEyes = () => {
+  const k = (open * blink).toFixed(3);
+  eyeL.style.transform = `rotate(${tiltL}deg) scaleY(${k})`;
+  eyeR.style.transform = `rotate(${tiltR}deg) scaleY(${k})`;
+};
+const setGaze = (x, y) => { eyes.style.transform = `translate(${x}px, ${y}px)`; };
+
+function setExpression(id) {
+  const e = EX[id] || EX.idle; current = id;
+  open = e.open; tiltL = e.tiltL; tiltR = e.tiltR;
+  for (const el of [eyeL, eyeR]) {
+    el.classList.toggle("happy", e.shape === "happy");
+    el.classList.toggle("closed", e.shape === "closed");
+  }
+  const c = colour(id);
+  root.style.setProperty("--glow", c);
+  root.style.setProperty("--glowA", String(e.glowA));
+  root.style.setProperty("--tint", c);
+  root.style.setProperty("--tintA", String(e.tintA));
+  aura.classList.toggle("pulse", !!e.pulse && !reduced());
+  face.classList.remove("shake");
+  if (e.shake && !reduced()) { void face.offsetWidth; face.classList.add("shake"); }
+  caption.textContent = e.label;
+  setGaze(e.gaze[0], e.gaze[1]);
+  applyEyes();
+  for (const b of document.querySelectorAll("#events button")) b.classList.toggle("on", b.dataset.id === id);
+}
+
+// Randomised blink - never a fixed 1s cadence; sometimes a quick double blink.
+let blinkTimer;
+const doBlink = (then) => { blink = 0.08; applyEyes(); setTimeout(() => { blink = 1; applyEyes(); then && then(); }, 150); };
+function scheduleBlink() {
+  clearTimeout(blinkTimer);
+  blinkTimer = setTimeout(() => {
+    doBlink(() => { if (Math.random() < 0.22) setTimeout(() => doBlink(scheduleBlink), 190); else scheduleBlink(); });
+  }, 2600 + Math.random() * 4600);
+}
+
+// Occasional idle glances, only when the active state fixes no gaze.
+let lookTimer;
+function scheduleLook() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => {
+    const e = EX[current] || EX.idle;
+    if (!(e.gaze[0] || e.gaze[1]) && !reduced()) {
+      setGaze(Math.round((Math.random() * 2 - 1) * 12), Math.round(Math.random() * -7));
+      setTimeout(() => { const n = EX[current] || EX.idle; setGaze(n.gaze[0], n.gaze[1]); }, 850 + Math.random() * 800);
+    }
+    scheduleLook();
+  }, 3200 + Math.random() * 5200);
+}
+
+const panel = document.getElementById("events");
+for (const id of ORDER) {
+  const b = document.createElement("button");
+  b.textContent = (EX[id] || EX.idle).label;
+  b.dataset.id = id;
+  b.addEventListener("click", () => setExpression(id));
+  panel.appendChild(b);
+}
+
+let autoTimer;
+function scheduleAuto() {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => {
+    setExpression(ORDER[1 + Math.floor(Math.random() * (ORDER.length - 1))]);
+    setTimeout(() => { if (document.getElementById("auto").checked) setExpression("idle"); }, 1800 + Math.random() * 1800);
+    scheduleAuto();
+  }, 2600 + Math.random() * 2600);
+}
+document.getElementById("auto").addEventListener("change", (ev) => {
+  if (ev.target.checked) scheduleAuto(); else { clearTimeout(autoTimer); setExpression("idle"); }
+});
+document.getElementById("reduced").addEventListener("change", (ev) => {
+  document.body.classList.toggle("reduced", ev.target.checked);
+  setExpression(current);
+});
+
+setExpression("idle");
+scheduleBlink();
+scheduleLook();
+</script>
+</body>
+</html>

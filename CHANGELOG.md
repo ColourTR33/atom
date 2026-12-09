@@ -8,6 +8,12 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Companion living face** at `firmware/face/preview/companion.html`: a glossy
+  white face with two dark eyes that breathe, glance, blink on a randomised
+  rhythm, and wash with the Face_State colour on events; now the default preview
+  (`node firmware/face/serve.mjs`). A minimalist device look that supersedes the
+  1950s-atom-with-orbits concept for the companion (Requirements 17/24 to
+  reconcile). (VIS-2)
 - **Companion face (visual, Slice F start)** at `firmware/face/`: the 1950s
   Atom_Avatar and all eight Face_States as a live browser preview
   (`node firmware/face/serve.mjs`), driven by a canonical `face-model.mjs` that is
