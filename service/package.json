@@ -1,0 +1,11 @@
+{
+  "name": "atom-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Atom walking-skeleton service (BUILD-1): mTLS gateway + server-side approval gate (reuses atom-core) + append-only WORM Audit_Log + mock effect sink + client harness. TypeScript on Node 25+.",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
