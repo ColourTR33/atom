@@ -20,7 +20,10 @@ def transcribe(audio_path: str,
 
     model_size = model_size or os.environ.get("ATOM_WHISPER_MODEL", "base.en")
     model = WhisperModel(model_size, device=device, compute_type=compute_type)
-    segments, info = model.transcribe(audio_path, language=language, vad_filter=True)
+    # VAD off: the companion mic runs fairly quiet, and the Silero VAD was
+    # discarding real speech as non-voice (empty transcripts). The pipeline
+    # handles the whole clip instead.
+    segments, info = model.transcribe(audio_path, language=language, vad_filter=False)
 
     segs = []
     for s in segments:

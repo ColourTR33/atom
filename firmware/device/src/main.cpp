@@ -456,7 +456,7 @@ static void captureTask(void *) {
         int want = avail < (int)sizeof(stereo) ? avail : (int)sizeof(stereo);
         int got = i2s.readBytes((char *)stereo, want);
         int fr = got / 4;
-        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = (micMuted || faceDown) ? 0 : stereo[i * 2];
+        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = micMuted ? 0 : stereo[i * 2];
       } else vTaskDelay(1);
     } else vTaskDelay(5);
   }
@@ -465,7 +465,7 @@ static void startRec() {
   if (recording || !recBuf) return;
   static int16_t tmp[256];
   for (int i = 0; i < 8 && i2s.available() > 0; i++) i2s.readBytes((char *)tmp, sizeof(tmp));
-  recN = 0; recording = true; demoActive = false; setState(IDX_REC);
+  recN = 0; recording = true; micMuted = false; demoActive = false; setState(IDX_REC);
   Serial.println("[atom] rec start");
 }
 static void streamRec() {
@@ -474,8 +474,14 @@ static void streamRec() {
   Serial.printf("@@WAV16 %d %u\n", RATE, (unsigned)n);
   Serial.flush();
   const uint8_t *q = (const uint8_t *)recBuf;
-  size_t total = n * sizeof(int16_t), off = 0;
-  while (off < total) { size_t c = (total - off) < 4096 ? (total - off) : 4096; Serial.write(q + off, c); off += c; }
+  size_t total = n * sizeof(int16_t), off = 0; int stuck = 0;
+  while (off < total) {
+    size_t c = (total - off) < 4096 ? (total - off) : 4096;
+    size_t w = Serial.write(q + off, c);   // TX is non-blocking (setTxTimeoutMs 0); write what fits
+    if (w > 0) { off += w; stuck = 0; }
+    else if (++stuck > 500) break;         // ~1s with no host reading -> give up rather than hang
+    else delay(2);
+  }
   Serial.flush();
   Serial.println();
   Serial.println("@@END");
@@ -664,8 +670,8 @@ static void pollImu(unsigned long now) {
   // face-down -> DND / mute. Only re-evaluate when fairly still so a shake (which
   // swings az wildly) can't flap DND; hysteresis keeps it from chattering at the edge.
   if (jerk < 0.15f) {
-    if (!faceDown && az < -0.60f) { faceDown = true; Serial.println("@@IMU face-down"); Serial.println("[atom] DND: mic muted"); }
-    else if (faceDown && az > -0.30f) { faceDown = false; Serial.println("@@IMU face-up"); }
+    if (!faceDown && az < -0.85f) { faceDown = true; Serial.println("@@IMU face-down"); Serial.println("[atom] DND: mic muted"); }
+    else if (faceDown && az > -0.55f) { faceDown = false; Serial.println("@@IMU face-up"); }
   }
 
   // pick-up -> wake a dimmed screen

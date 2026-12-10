@@ -8,9 +8,13 @@ everything sits under Unreleased.
 
 ### Fixed
 
+- **On-device recordings now transcribe end to end** (AI-1 + TAP-1). Two bugs: the companion's WAV stream was truncated to ~1 KB because `setTxTimeoutMs(0)` (the untethered-freeze fix) made `Serial.write` non-blocking and `streamRec` ignored the short-write count - it now honours the bytes actually written and retries, bounded so it still can't hang when nothing is reading; and Whisper's Silero VAD discarded the fairly-quiet mic audio as non-voice, so `transcribe.py` now runs with `vad_filter` off. A tap-driven recording of real speech transcribes correctly on the host.
+
 - **Companion face firmware now runs standalone, with working touch and a visible per-state colour** (TAP-1 hardware bring-up). Four device bugs fixed: (1) USB-CDC serial now sets `setTxTimeoutMs(0)`, so the render loop no longer blocks and freezes the face a few seconds after boot whenever no host is reading the port - the root of "graphics frozen, touch dead" when run untethered; (2) the CST816 touchscreen is initialised (interrupt/report register 0xFA) so it reports touches instead of only ACKing at 0x15; (3) the CO5300 AMOLED runs at the library-default QSPI clock instead of 80 MHz, so full-frame writes land (at 80 MHz only the short eye-band strip got through); (4) each Face_State tints the whole background so the colour reads on the panel (the colour-from-behind halo was hidden behind the opaque white face). Demo auto-cycling is off by default. Verified untethered on hardware: the face stays alive, a tap toggles the red recording look, a second tap returns to idle.
 
 ### Changed
+
+- **Host listener + IMU gesture tuning** (GEST-1 follow-up). `local-ai/capture_serial.py` is now a host listener: it opens the board without resetting it, maps each `@@GESTURE`/`@@IMU` event to its action, and pipes a tap-driven recording straight into Whisper (`--transcribe`) or the full Meeting_Note pipeline (`--note`). On the device, IMU motions were tuned: tilt-lean direction corrected, shake made more sensitive and clearly visible, and face-down DND debounced + tightened (needs a near-flat screen-down) and decoupled from the local capture, so handling can't silently mute a recording - an explicit tap always records live.
 
 - **Companion face polish** (TAP-1 follow-up). Mic gain lowered 5 -> 3 so loud speech no longer clips at full scale. A Face_State colour change is now a single optimised rebake - the colour snaps instead of fading over several frames and the opaque face interior is drawn by a straight copy rather than a per-pixel blend - so the switch no longer stutters (bake-window render dropped from ~94 ms to ~26 ms).
 
