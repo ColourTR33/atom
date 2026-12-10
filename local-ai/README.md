@@ -26,6 +26,7 @@ each other.
 | `pipeline.py` | Orchestrates both, maps each decision/action to its transcript segment timestamp, writes the note JSON, and renders the canonical Meeting_Note. |
 | `serialize_note.ts` | Node bridge to `../core/note-serializer.ts` - the same deterministic format (Properties 1-5) the service and shells use. |
 | `test_pipeline.py` | Self-contained offline check: Windows SAPI speaks a known phrase -> Whisper -> assert words -> Ollama note -> serializer. |
+| `capture_serial.py` | Pulls audio from the companion (AUDIO-1) over USB serial to a WAV, ready for the pipeline. |
 
 ## Prerequisites
 
@@ -44,6 +45,7 @@ python pipeline.py meeting.wav --llm qwen3:8b --whisper base.en
 #   -> meeting.note.md    (canonical Meeting_Note, if node is available)
 
 python test_pipeline.py        # end-to-end self-check, fully offline
+python capture_serial.py --port COM3 --seconds 8   # record from the companion (AUDIO-1) -> capture.wav
 ```
 
 Environment overrides: `ATOM_WHISPER_MODEL`, `ATOM_OLLAMA_MODEL`, `ATOM_OLLAMA_URL`.

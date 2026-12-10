@@ -8,7 +8,7 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 
 - `Status` is always the third column — the linter (`python tools/atom.py backlog check`) depends on that.
 - The **Remaining** table is ordered best value-to-effort first: least complex / most functional at the top, most complex / least functional at the bottom. `Effort` is rough size (XS–XL); `Value` is the functional payoff to the single user.
-- Most remaining rows are blocked on an external service, hardware, or a Phase 0 spike (bottom table); the exception is AUDIO-1 (companion mic capture), which is buildable here. The quick wins, the walking skeleton, and the local AI pipeline that were buildable in this environment (CHORE-1/2, FACE-1, CORE-2/3/4, BUILD-1/2, AI-1) have shipped - see Done above.
+- All remaining rows are blocked on an external service, hardware, or a Phase 0 spike (bottom table). The quick wins, the walking skeleton, the local AI pipeline, and the companion audio capture that were buildable in this environment (CHORE-1/2, FACE-1, CORE-2/3/4, BUILD-1/2, AI-1, AUDIO-1) have shipped - see Done above.
 - Full task breakdown: `.kiro/specs/atom-assistant/tasks.md` (15 tasks, 100 sub-tasks, all 24 requirements). Shipped changes: `CHANGELOG.md`.
 
 ## Done — shipped
@@ -44,12 +44,12 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | CORE-4 | atom-core: structural reply recipients (Property 22) | done | `core/reply-recipients.ts`. Reply / reply-all recipients computed from thread structure only, never from content. 6 tests. |
 | BUILD-2 | Walking skeleton hardened: durable + Review_Queue | done | `service/`. Append-only journal with replay (state survives restart), Review_Queue list/discard, at-most-once across restarts (task 13.4); the gate gains discard. 3 more service tests. |
 | AI-1 | Local on-device STT + note-gen pipeline (Whisper + Ollama) | done | `local-ai/`. audio -> faster-whisper -> Ollama -> atom-core Meeting_Note, fully offline; the on-device branch of Req 5/6/16.1. Self-tested: SAPI speech -> transcript -> note -> serializer. |
+| AUDIO-1 | Companion audio capture: ES8311 mic streamed to the host | done | `firmware/recorder/`. 16 kHz mono I2S capture over USB; `local-ai/capture_serial.py` saves a WAV into the AI-1 pipeline. Verified on hardware: 8 s capture, Whisper transcribed a spoken phrase. |
 
 ## Remaining — product build (best value-to-effort first)
 
 | ID | Item | Status | Effort | Value | Tasks / Reqs | Notes |
 |----|------|--------|--------|-------|--------------|-------|
-| AUDIO-1 | Companion audio capture: ES8311 mic -> stream to the host pipeline | todo | M | High | task 12.7; Spike-B | `firmware/device`. Capture 16 kHz mono over I2S and stream to AI-1. Buildable here (the board has a mic); ES8311 under Arduino and the AXP2101 audio rail are the main risks. |
 | ACCT-5 | Account_Manager + Google OAuth scope control | blocked | L | High | task 5 | Needs a Google Workspace Internal OAuth app. Gated on SPIKE-F. |
 | SLICE-7 | Slice A — meetings → transcription → notes → Kiro_Workspace | blocked | XL | High | task 7 | The core product loop. Needs the WinUI/Swift shells, STT (Deepgram ZDR), Google Calendar, Kiro IDE. Gated on SPIKE-D. |
 | SLICE-8 | Slice B — draft responses + comms triage | blocked | L | High | task 8 | Needs Gmail / Chat push APIs. Gated on SPIKE-F. |
