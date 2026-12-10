@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# generated pipeline artifacts
+*.note.json
+*.note.md
+*.wav

@@ -27,6 +27,8 @@ everything sits under Unreleased.
 
 ### Added
 
+- **Local on-device STT + note-gen pipeline** at `local-ai/` (AI-1). A fully offline meeting-note pipeline: audio -> faster-whisper (Whisper STT, Req 5) -> a local Ollama model (summary / decisions / actions, Req 6) -> the atom-core Note_Serializer renders the canonical Meeting_Note. It is the on-device branch of the AI orchestrator (Req 16.1), so no content leaves the machine - no Google, no Deepgram. Ollama does not transcribe audio on stock builds, so Whisper and Ollama are used together. Self-verifying test: Windows SAPI speaks a known phrase, Whisper transcribes it, the words are asserted back, then the note and serializer run. Runs on CPU, no GPU needed.
+
 - **Durable walking skeleton + Review_Queue** at `service/` (BUILD-2). The approval-gate service now persists: `journal.ts` appends every state-changing request to a JSONL log and `persistent-service.ts` replays it on startup, so the gate, the idempotency ledger, the Review_Queue, the mock sink, and the WORM Audit_Log rebuild exactly; at-most-once (Property 19) now holds across a restart (task 13.4). Adds Review_Queue list and discard - a discarded item can no longer be approved or take effect - backed by a new discard on the core gate. 3 more service tests.
 
 - **Structural reply recipients** in atom-core at `core/reply-recipients.ts` (CORE-4). Reply and reply-all recipients are computed from the thread structure (from / to / cc) and the mode only, never from message content, so instruction-bearing content cannot add, remove, or change a recipient. Realises Property 22 (Req 11.3, the pure part of tasks 8.4/8.5); 6 tests including an adversarial-content case.

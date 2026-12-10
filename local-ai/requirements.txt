@@ -1,0 +1,7 @@
+# Local on-device AI pipeline (STT + note generation).
+# faster-whisper runs the OpenAI Whisper weights offline via CTranslate2.
+faster-whisper>=1.0
+
+# The LLM step talks to a local Ollama server over HTTP using only the Python
+# standard library, so Ollama itself is an external install (https://ollama.com),
+# not a pip dependency. Pull a local model, e.g.:  ollama pull qwen3:8b
