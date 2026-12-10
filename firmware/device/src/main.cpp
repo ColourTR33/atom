@@ -421,6 +421,7 @@ static volatile size_t recN = 0;
 static size_t recCap = 0;
 static volatile bool recording = false;
 static volatile bool streaming = false;
+static volatile bool micMuted = false;
 static unsigned long recStopAt = 0;
 static uint8_t touchAddr = 0;
 
@@ -451,7 +452,7 @@ static void captureTask(void *) {
         int want = avail < (int)sizeof(stereo) ? avail : (int)sizeof(stereo);
         int got = i2s.readBytes((char *)stereo, want);
         int fr = got / 4;
-        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = stereo[i * 2];
+        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = micMuted ? 0 : stereo[i * 2];
       } else vTaskDelay(1);
     } else vTaskDelay(5);
   }
@@ -525,20 +526,88 @@ static void touchInit() {
   if (Wire.endTransmission(false) == 0 && Wire.requestFrom((int)touchAddr, 1) == 1) id = Wire.read();
   Serial.printf("[atom] touchInit done (reg 0xFA set), chipID=0x%02X\n", id);
 }
-static bool touchDown = false; static unsigned long touchT0 = 0;
-// Single-tap (finger down then up within 600 ms) toggles recording. Reads the
-// CST816 FingerNum register (0x02); touchInit() must have run first.
+// ---- touch gestures (CST816): tap / double-tap / long-press / 4-way swipe ----
+// Classified from the finger track (regs 0x01..0x06). Each gesture drives a local
+// effect where it makes sense on-device and emits "@@GESTURE <name>" so the host
+// can map it to a Nudge action (prev/next/snooze/acknowledge live in the service).
+static bool touchDown = false;
+static unsigned long touchT0 = 0;
+static int tx0 = 0, ty0 = 0, txl = 0, tyl = 0, tmax = 0;
+static bool longFired = false;
+static unsigned long pendingTapAt = 0, lastTapAt = 0;
+static bool dimmed = false;
+static const int G_MOVE_TAP = 28;     // px: stay within this for a tap / long-press
+static const int G_SWIPE    = 55;     // px: travel at least this for a swipe
+static const unsigned long G_LONG_MS = 650, G_DOUBLE_MS = 300;
+
+static void onGesture(const char *name) { Serial.printf("@@GESTURE %s\n", name); }
+static void wakeIfDimmed() {
+  if (!dimmed) return;
+  dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); Serial.println("@@STATE wake");
+}
+static void ackBlink() { if (blinkStage == 0) { blinkStage = 1; blinkT0 = millis(); } }
+static void eyeGlance(int dx, int dy) { gazeTx = dx * 42; gazeTy = dy * 30; nextGazeAt = millis() + 750; ackBlink(); }
+
+static void fireTap() {
+  if (dimmed) { onGesture("tap"); wakeIfDimmed(); return; }   // a touch on a dimmed screen just wakes it
+  onGesture("tap");
+  toggleRec();
+}
+static void fireDoubleTap() {
+  if (dimmed) { wakeIfDimmed(); return; }
+  onGesture("double-tap");
+  micMuted = !micMuted;
+  Serial.printf("[atom] mic %s\n", micMuted ? "muted" : "live");
+  ackBlink();
+}
+static void fireLongPress() {
+  if (dimmed) { wakeIfDimmed(); return; }
+  onGesture("long-press");
+  if (recording) stopRec();                 // long-press = stop capture
+  ackBlink();
+}
+static void fireSwipe(int dx, int dy) {
+  if (dimmed) { wakeIfDimmed(); return; }   // wake on any swipe too
+  if (dx < 0)      { onGesture("swipe-left");  eyeGlance(-1, 0); }
+  else if (dx > 0) { onGesture("swipe-right"); eyeGlance(1, 0); }
+  else if (dy < 0) { onGesture("swipe-up");    eyeGlance(0, -1); }
+  else             { onGesture("swipe-down"); dimmed = true; gfx->setBrightness(18); Serial.println("@@STATE sleep"); }
+}
+
 static void pollTouch() {
   if (!touchAddr) return;
-  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0x02);
+  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0x01);
   if (Wire.endTransmission(false) != 0) return;
-  if (Wire.requestFrom((int)touchAddr, 1) != 1) return;
-  bool down = (Wire.read() & 0x0F) > 0;
-  if (down && !touchDown) { touchDown = true; touchT0 = millis(); }
-  else if (!down && touchDown) {
+  if (Wire.requestFrom((int)touchAddr, 6) != 6) return;
+  Wire.read();                               // 0x01 gesture id (we classify ourselves)
+  uint8_t fn = Wire.read();                  // 0x02 finger count
+  uint8_t xh = Wire.read(), xl = Wire.read(), yh = Wire.read(), yl = Wire.read();
+  int x = ((xh & 0x0F) << 8) | xl;
+  int y = ((yh & 0x0F) << 8) | yl;
+  bool down = (fn & 0x0F) > 0;
+  unsigned long now = millis();
+
+  if (down) {
+    if (!touchDown) { touchDown = true; touchT0 = now; tx0 = txl = x; ty0 = tyl = y; tmax = 0; longFired = false; }
+    else {
+      txl = x; tyl = y;
+      int mv = abs(x - tx0); if (abs(y - ty0) > mv) mv = abs(y - ty0);
+      if (mv > tmax) tmax = mv;
+      if (!longFired && (now - touchT0) >= G_LONG_MS && tmax < G_MOVE_TAP) { longFired = true; fireLongPress(); }
+    }
+  } else if (touchDown) {
     touchDown = false;
-    if (millis() - touchT0 < 600) { Serial.println("[atom] tap"); toggleRec(); }
+    int dx = txl - tx0, dy = tyl - ty0, adx = abs(dx), ady = abs(dy);
+    if (longFired) { /* long-press already fired */ }
+    else if (adx >= G_SWIPE || ady >= G_SWIPE) {
+      if (adx > ady) fireSwipe(dx > 0 ? 1 : -1, 0);
+      else           fireSwipe(0, dy > 0 ? 1 : -1);
+    } else if ((now - touchT0) < G_LONG_MS && tmax < G_MOVE_TAP) {
+      if (pendingTapAt && (now - lastTapAt) < G_DOUBLE_MS) { pendingTapAt = 0; fireDoubleTap(); }
+      else { pendingTapAt = now + G_DOUBLE_MS; lastTapAt = now; }
+    }
   }
+  if (pendingTapAt && now >= pendingTapAt) { pendingTapAt = 0; fireTap(); }
 }
 
 void setup() {
