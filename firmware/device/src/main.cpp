@@ -12,6 +12,9 @@
 #include <Arduino_GFX_Library.h>
 #include <math.h>
 #include <string.h>
+#include <Wire.h>
+#include "ESP_I2S.h"
+#include "es8311.h"
 
 // ---- QSPI pins (Waveshare Mylibrary/pin_config.h) ----
 #define PIN_LCD_CS    12
@@ -352,6 +355,7 @@ static void printStates() {
   for (int i = 0; i < N_EXPR; i++) { Serial.print(' '); Serial.print(EXPR[i].name); }
   Serial.println();
 }
+static void recCmd(int sec);   // defined with the audio block below
 static void handleSerialLine(char *line) {
   while (*line == ' ' || *line == '\t') line++;
   for (char *q = line; *q; q++) if (*q >= 'A' && *q <= 'Z') *q += 32;  // lowercase
@@ -360,6 +364,7 @@ static void handleSerialLine(char *line) {
   if (!strcmp(line, "ping")) { Serial.printf("[atom] pong %s\n", EXPR[curState].name); return; }
   if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
   if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
+  if (!strncmp(line, "rec", 3)) { const char *a = line + 3; while (*a == 0x20) a++; recCmd(*a ? atoi(a) : 0); return; }
   const char *arg = line;
   if (!strncmp(line, "state ", 6)) { arg = line + 6; while (*arg == ' ') arg++; }
   int idx = stateIndexByName(arg);
@@ -379,6 +384,130 @@ static void pollSerial() {
   }
 }
 
+// ---- audio capture (ES8311 mic / I2S) + touch (CST816) + tap-to-record ----
+// Mic capture runs on the other core so recording never stalls the render.
+// Touch is reset via the XCA9554 expander (0x20) then polled at 0x15 (CST816).
+#define IIC_SDA 15
+#define IIC_SCL 14
+#define I2S_MCK_IO 16
+#define I2S_BCK_IO 9
+#define I2S_WS_IO  45
+#define I2S_DO_IO  8
+#define I2S_DI_IO  10
+#define PA_PIN     46
+#define RATE       16000
+#define MIC_GAIN   5
+#define REC_MAX_SEC 45
+
+static I2SClass i2s;
+static int16_t *recBuf = nullptr;
+static volatile size_t recN = 0;
+static size_t recCap = 0;
+static volatile bool recording = false;
+static volatile bool streaming = false;
+static unsigned long recStopAt = 0;
+static uint8_t touchAddr = 0;
+
+static esp_err_t codecInit() {
+  es8311_handle_t h = es8311_create(0, ES8311_ADDRESS_0);
+  if (!h) return ESP_FAIL;
+  es8311_clock_config_t clk = { false, false, true, RATE * 256, RATE };
+  if (es8311_init(h, &clk, ES8311_RESOLUTION_16, ES8311_RESOLUTION_16) != ESP_OK) return ESP_FAIL;
+  es8311_sample_frequency_config(h, RATE * 256, RATE);
+  es8311_microphone_config(h, false);
+  es8311_microphone_gain_set(h, (es8311_mic_gain_t)MIC_GAIN);
+  return ESP_OK;
+}
+static void audioInit() {
+  pinMode(PA_PIN, OUTPUT); digitalWrite(PA_PIN, LOW);
+  i2s.setPins(I2S_BCK_IO, I2S_WS_IO, I2S_DO_IO, I2S_DI_IO, I2S_MCK_IO);
+  if (!i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH))
+    Serial.println("[atom] i2s begin FAILED");
+  if (codecInit() != ESP_OK) Serial.println("[atom] ES8311 init FAILED");
+  else Serial.println("[atom] audio (ES8311 mic) ready");
+}
+static void captureTask(void *) {
+  static int16_t stereo[512];
+  for (;;) {
+    if (recording && recBuf && recN < recCap) {
+      int avail = i2s.available();
+      if (avail > 0) {
+        int want = avail < (int)sizeof(stereo) ? avail : (int)sizeof(stereo);
+        int got = i2s.readBytes((char *)stereo, want);
+        int fr = got / 4;
+        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = stereo[i * 2];
+      } else vTaskDelay(1);
+    } else vTaskDelay(5);
+  }
+}
+static void startRec() {
+  if (recording || !recBuf) return;
+  static int16_t tmp[256];
+  for (int i = 0; i < 8 && i2s.available() > 0; i++) i2s.readBytes((char *)tmp, sizeof(tmp));
+  recN = 0; recording = true; demoActive = false; setState(IDX_REC);
+  Serial.println("[atom] rec start");
+}
+static void streamRec() {
+  streaming = true;
+  size_t n = recN;
+  Serial.printf("@@WAV16 %d %u\n", RATE, (unsigned)n);
+  Serial.flush();
+  const uint8_t *q = (const uint8_t *)recBuf;
+  size_t total = n * sizeof(int16_t), off = 0;
+  while (off < total) { size_t c = (total - off) < 4096 ? (total - off) : 4096; Serial.write(q + off, c); off += c; }
+  Serial.flush();
+  Serial.println();
+  Serial.println("@@END");
+  streaming = false;
+}
+static void stopRec() {
+  if (!recording) return;
+  recording = false; recStopAt = 0;
+  delay(10);
+  streamRec();
+  setState(IDX_IDLE);
+  Serial.println("[atom] rec stop");
+}
+static void toggleRec() { if (recording) stopRec(); else startRec(); }
+static void recCmd(int sec) {
+  if (sec > 0) { if (recording) stopRec(); startRec(); recStopAt = millis() + (unsigned long)sec * 1000; }
+  else toggleRec();
+}
+static void expWrite(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(0x20); Wire.write(reg); Wire.write(val); Wire.endTransmission();
+}
+static void expanderReset() {
+  Wire.beginTransmission(0x20);
+  if (Wire.endTransmission() != 0) { Serial.println("[atom] no XCA9554 (0x20)"); return; }
+  expWrite(0x03, 0xF8);
+  expWrite(0x01, 0x00); delay(20);
+  expWrite(0x01, 0x07); delay(50);
+  Serial.println("[atom] expander reset done");
+}
+static void i2cScan() {
+  Serial.print("[atom] i2c:");
+  for (uint8_t a = 8; a < 0x78; a++) { Wire.beginTransmission(a); if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a); }
+  Serial.println();
+}
+static void touchProbe() {
+  uint8_t cand[2] = { 0x15, 0x38 };
+  for (int i = 0; i < 2; i++) { Wire.beginTransmission(cand[i]); if (Wire.endTransmission() == 0) { touchAddr = cand[i]; break; } }
+  Serial.printf("[atom] touch addr: 0x%02X\n", touchAddr);
+}
+static bool touchDown = false; static unsigned long touchT0 = 0;
+static void pollTouch() {
+  if (!touchAddr) return;
+  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0x01);
+  if (Wire.endTransmission(false) != 0) return;
+  if (Wire.requestFrom((int)touchAddr, 6) != 6) return;
+  Wire.read();
+  uint8_t fn = Wire.read();
+  Wire.read(); Wire.read(); Wire.read(); Wire.read();
+  bool down = (fn & 0x0F) > 0;
+  if (down && !touchDown) { touchDown = true; touchT0 = millis(); }
+  else if (!down && touchDown) { touchDown = false; if (millis() - touchT0 < 600) toggleRec(); }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -386,6 +515,8 @@ void setup() {
   Serial.println("[atom] Stage B (optimised) booting");
   Serial.printf("[atom] PSRAM total=%u free=%u\n", (unsigned)ESP.getPsramSize(), (unsigned)ESP.getFreePsram());
 
+  Wire.begin(IIC_SDA, IIC_SCL);
+  expanderReset();
   if (!gfx->begin(80000000)) Serial.println("[atom] gfx->begin() FAILED");
   else Serial.println("[atom] gfx->begin(80MHz) ok");
   gfx->setBrightness(255);
@@ -413,6 +544,13 @@ void setup() {
   nextGazeAt  = now + rnd(2500, 6000);
   nextAutoAt  = now + 2500;
   lastFrame = fpsT0 = now;
+  audioInit();
+  i2cScan();
+  touchProbe();
+  recCap = (size_t)RATE * REC_MAX_SEC;
+  recBuf = (int16_t *)ps_malloc(recCap * sizeof(int16_t));
+  if (!recBuf) Serial.println("[atom] rec buffer alloc FAILED");
+  xTaskCreatePinnedToCore(captureTask, "cap", 4096, nullptr, 1, nullptr, 0);
   Serial.println("[atom] setup done");
   printStates();
   Serial.println("[atom] control: 'state <name>' | 'demo on|off' | 'list' | 'ping'");
@@ -424,6 +562,9 @@ void loop() {
   float dt = (now - lastFrame) / 1000.0f; if (dt > 0.1f) dt = 0.1f; lastFrame = now;
 
   pollSerial();
+  pollTouch();
+  if (recording && recStopAt && now >= recStopAt) stopRec();
+  if (recording && recN >= recCap) stopRec();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
   unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;
   unsigned long p0 = micros();
@@ -432,7 +573,8 @@ void loop() {
   accP += micros() - p0;
 
   frames++;
-  if (now - fpsT0 >= 2000) {
+  if (now - fpsT0 >= 2000 && (recording || streaming)) { frames = 0; accR = 0; accP = 0; fpsT0 = now; }
+  else if (now - fpsT0 >= 2000) {
     int f = frames ? frames : 1;
     Serial.printf("[atom] %s ~%d fps  render=%luus push=%luus\n", EXPR[curState].name, frames / 2, accR / f, accP / f);
     frames = 0; accR = 0; accP = 0; fpsT0 = now;

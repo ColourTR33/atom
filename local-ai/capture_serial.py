@@ -31,23 +31,26 @@ def read_line(ser, deadline: float):
     return None
 
 
-def capture(port: str, seconds: int, out: str, speak: str | None) -> int:
+def capture(port: str, seconds: int, out: str, speak: str | None, listen: bool = False) -> int:
     import serial  # pyserial (ships with esptool)
 
     ser = serial.Serial(port, 115200, timeout=1)
     time.sleep(0.4)
     ser.reset_input_buffer()
-    ser.write(("rec %d\n" % seconds).encode())
-    ser.flush()
+    if listen:
+        print("listening - tap the device to start recording, tap again to stop...")
+    else:
+        ser.write(("rec %d\n" % seconds).encode())
+        ser.flush()
 
-    if speak:
+    if speak and not listen:
         ps = ("Add-Type -AssemblyName System.Speech;"
               "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
               "$s.Rate=-1;$s.Speak('" + speak.replace("'", " ") + "')")
         subprocess.Popen(["powershell", "-NoProfile", "-Command", ps],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    deadline = time.time() + seconds + 40
+    deadline = time.time() + (900 if listen else seconds + 40)
     rate = nsamp = None
     while time.time() < deadline:
         line = read_line(ser, deadline)
@@ -95,8 +98,9 @@ def main() -> int:
     ap.add_argument("--seconds", type=int, default=8)
     ap.add_argument("--out", default="capture.wav")
     ap.add_argument("--speak", default=None, help="speak this text on the PC during capture")
+    ap.add_argument("--listen", action="store_true", help="wait for a tap-driven recording on the device instead of sending rec")
     args = ap.parse_args()
-    return capture(args.port, args.seconds, args.out, args.speak)
+    return capture(args.port, args.seconds, args.out, args.speak, args.listen)
 
 
 if __name__ == "__main__":

@@ -59,3 +59,25 @@ python -m esptool --chip esp32s3 --port COM3 write-flash 0x0 vendor/factory_v2.b
 Expressions, colours, and blink/breathe/gaze timings mirror the browser preview
 and `firmware/face/face-model.mjs` (the shared source of truth). Eight Face_States:
 idle, thinking, nudge, recording, working, quiet, error, offline (the serial tokens; send `list` to print them).
+
+## Audio + touch (mic, tap-to-record)
+
+The onboard ES8311 microphone (I2S) and CST816 touchscreen are folded into the
+face image. A single tap toggles recording: the face shows the concentrating
+recording look while capturing, and on stop the mono 16 kHz PCM streams to the
+host (@@WAV16 header, int16 payload, @@END). Capture runs on the second core so
+it never stalls the render. Touch is reset at boot via the XCA9554 expander
+(0x20); the boot I2C scan logs the bus.
+
+Serial: `rec` toggles recording; `rec <seconds>` does a timed capture (for host
+testing). On the host:
+
+```
+cd ../../local-ai
+python capture_serial.py --port COM3 --seconds 6 --out meeting.wav   # host-timed
+python capture_serial.py --listen                                     # tap-driven
+python pipeline.py meeting.wav                                         # -> Meeting_Note
+```
+
+Verified on hardware. I2C bus: 0x15 CST816 touch, 0x18 ES8311 codec, 0x20
+XCA9554 expander, 0x34 AXP2101 PMIC, 0x51 PCF85063 RTC, 0x6B QMI8658 IMU.
