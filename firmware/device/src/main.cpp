@@ -204,6 +204,7 @@ static const int N_EXPR = sizeof(EXPR) / sizeof(EXPR[0]);
 
 static int   curState = IDX_IDLE;
 static float aOpen = 0.92f, aTiltL = -8, aTiltR = 8, aGx = 0, aGy = 0;
+static float tiltGx = 0, tiltGy = 0;   // IMU tilt-lean eye offset
 static float aGlow = 0.12f, aTint = 0, aR = 138, aG = 144, aB = 160;
 static uint8_t curShape = SH_PILL; static bool curPulse = false;
 static float blinkF = 1.0f, gazeTx = 0, gazeTy = 0, shakeEnv = 0;
@@ -293,8 +294,8 @@ static void renderFrame() {
   dst = fb;
 
   float breathe = sinf(t * (2 * PI / 5.2f)) * 2.0f;             // subtle eye bob
-  float shakeX = shakeEnv > 0 ? sinf(t * 42.0f) * 5.0f * shakeEnv : 0;
-  float ex = CXf + aGx + shakeX, ey = CYf + EYE_DY + aGy + breathe;
+  float shakeX = shakeEnv > 0 ? sinf(t * 40.0f) * 13.0f * shakeEnv : 0;
+  float ex = CXf + aGx + tiltGx + shakeX, ey = CYf + EYE_DY + aGy + tiltGy + breathe;
   if (curShape == SH_CLOSED) {
     drawEyePill(ex - EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
     drawEyePill(ex + EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
@@ -322,6 +323,7 @@ static unsigned long nextGazeAt = 0, gazeUntil = 0;
 static bool gazing = false;
 static unsigned long nextAutoAt = 0;
 static bool demoActive = false;
+static bool accDbg = false;            // stream @@ACC for IMU calibration (serial 'acc')
 static unsigned long lastFrame = 0, fpsT0 = 0;
 static int frames = 0; static unsigned long accR = 0, accP = 0;
 
@@ -380,6 +382,7 @@ static void handleSerialLine(char *line) {
   if (!strcmp(line, "ping")) { Serial.printf("[atom] pong %s\n", EXPR[curState].name); return; }
   if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
   if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
+  if (!strcmp(line, "acc")) { accDbg = !accDbg; Serial.printf("[atom] acc stream %s\n", accDbg ? "on" : "off"); return; }
   if (!strncmp(line, "rec", 3)) { const char *a = line + 3; while (*a == 0x20) a++; recCmd(*a ? atoi(a) : 0); return; }
   const char *arg = line;
   if (!strncmp(line, "state ", 6)) { arg = line + 6; while (*arg == ' ') arg++; }
@@ -422,6 +425,7 @@ static size_t recCap = 0;
 static volatile bool recording = false;
 static volatile bool streaming = false;
 static volatile bool micMuted = false;
+static volatile bool faceDown = false;  // QMI8658: screen facing down -> DND
 static unsigned long recStopAt = 0;
 static uint8_t touchAddr = 0;
 
@@ -452,7 +456,7 @@ static void captureTask(void *) {
         int want = avail < (int)sizeof(stereo) ? avail : (int)sizeof(stereo);
         int got = i2s.readBytes((char *)stereo, want);
         int fr = got / 4;
-        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = micMuted ? 0 : stereo[i * 2];
+        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = (micMuted || faceDown) ? 0 : stereo[i * 2];
       } else vTaskDelay(1);
     } else vTaskDelay(5);
   }
@@ -610,6 +614,64 @@ static void pollTouch() {
   if (pendingTapAt && now >= pendingTapAt) { pendingTapAt = 0; fireTap(); }
 }
 
+// ---- IMU (QMI8658 @ 0x6B): shake, face-down (DND mute), pick-up, tilt-lean ----
+static bool imuOk = false;
+static float accPrevMag = 1.0f;
+static unsigned long nextImuAt = 0, lastAccPrint = 0, shakeCoolAt = 0, pickupCoolAt = 0;
+static void qmiWr(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(0x6B); Wire.write(reg); Wire.write(val); Wire.endTransmission();
+}
+static bool qmiRd(uint8_t reg, uint8_t *buf, int n) {
+  Wire.beginTransmission(0x6B); Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(0x6B, n) != n) return false;
+  for (int i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+static void imuInit() {
+  uint8_t who = 0;
+  if (!qmiRd(0x00, &who, 1) || who != 0x05) { Serial.printf("[atom] QMI8658 not found (who=0x%02X)\n", who); return; }
+  qmiWr(0x60, 0xB0); delay(15);      // soft reset
+  qmiWr(0x02, 0x40);                 // CTRL1: address auto-increment on reads
+  qmiWr(0x03, 0x13);                 // CTRL2: accel +/-4g, ODR 1000 Hz
+  qmiWr(0x06, 0x01);                 // CTRL5: accel low-pass filter on (mode 0)
+  qmiWr(0x08, 0x01);                 // CTRL7: enable accelerometer
+  imuOk = true;
+  Serial.println("[atom] QMI8658 accel ready");
+}
+static void pollImu(unsigned long now) {
+  if (!imuOk || now < nextImuAt) return;
+  nextImuAt = now + 60;
+  uint8_t b[6];
+  if (!qmiRd(0x35, b, 6)) return;
+  float ax = (int16_t)(b[1] << 8 | b[0]) / 8192.0f;   // g (+/-4g full scale)
+  float ay = (int16_t)(b[3] << 8 | b[2]) / 8192.0f;
+  float az = (int16_t)(b[5] << 8 | b[4]) / 8192.0f;
+  float mag = sqrtf(ax * ax + ay * ay + az * az);
+  float jerk = fabsf(mag - accPrevMag); accPrevMag = mag;
+
+  if (accDbg && now - lastAccPrint > 300) { lastAccPrint = now; Serial.printf("@@ACC %.2f %.2f %.2f\n", ax, ay, az); }
+
+  // tilt-lean: rolling the device tips gravity onto the Y axis; ease the eyes across.
+  // (At rest gravity sits on X, so leaning must track ay, not ax, or the eyes pin to one side.)
+  float tgx = -ay * 34.0f; if (tgx > 26) tgx = 26; if (tgx < -26) tgx = -26;
+  tiltGx += (tgx - tiltGx) * 0.15f;
+  tiltGy += (0.0f - tiltGy) * 0.15f;
+
+  // shake -> dismiss
+  if (jerk > 0.5f && now > shakeCoolAt) { shakeCoolAt = now + 1000; shakeEnv = 1.0f; ackBlink(); Serial.println("@@GESTURE shake"); }
+
+  // face-down -> DND / mute. Only re-evaluate when fairly still so a shake (which
+  // swings az wildly) can't flap DND; hysteresis keeps it from chattering at the edge.
+  if (jerk < 0.15f) {
+    if (!faceDown && az < -0.60f) { faceDown = true; Serial.println("@@IMU face-down"); Serial.println("[atom] DND: mic muted"); }
+    else if (faceDown && az > -0.30f) { faceDown = false; Serial.println("@@IMU face-up"); }
+  }
+
+  // pick-up -> wake a dimmed screen
+  if (dimmed && jerk > 0.22f && now > pickupCoolAt) { pickupCoolAt = now + 1500; Serial.println("@@IMU pick-up"); wakeIfDimmed(); }
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);   // never block the loop when no USB host is reading the port
@@ -651,6 +713,7 @@ void setup() {
   i2cScan();
   touchProbe();
   touchInit();
+  imuInit();
   recCap = (size_t)RATE * REC_MAX_SEC;
   recBuf = (int16_t *)ps_malloc(recCap * sizeof(int16_t));
   if (!recBuf) Serial.println("[atom] rec buffer alloc FAILED");
@@ -667,6 +730,7 @@ void loop() {
 
   pollSerial();
   pollTouch();
+  pollImu(now);
   if (recording && recStopAt && now >= recStopAt) stopRec();
   if (recording && recN >= recCap) stopRec();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);

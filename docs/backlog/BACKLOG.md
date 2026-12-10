@@ -46,6 +46,7 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | AI-1 | Local on-device STT + note-gen pipeline (Whisper + Ollama) | done | `local-ai/`. audio -> faster-whisper -> Ollama -> atom-core Meeting_Note, fully offline; the on-device branch of Req 5/6/16.1. Self-tested: SAPI speech -> transcript -> note -> serializer. |
 | AUDIO-1 | Companion audio capture: ES8311 mic streamed to the host | done | `firmware/recorder/`. 16 kHz mono I2S capture over USB; `local-ai/capture_serial.py` saves a WAV into the AI-1 pipeline. Verified on hardware: 8 s capture, Whisper transcribed a spoken phrase. |
 | TAP-1 | Tap-to-record + mic folded into the face firmware | done | `firmware/device`. CST816 tap toggles recording (XCA9554 reset), ES8311 mic streams to the host on the second core while the face renders; serial `rec`/`rec <n>` + `capture_serial.py --listen`. QMI8658 IMU seen at 0x6B for motion next. |
+| GEST-1 | Companion touch + IMU gestures | done | `firmware/device`. CST816 tap / double-tap (mic mute) / long-press (stop) / four-way swipe, and QMI8658 shake (dismiss) / face-down (DND mute) / tilt-lean / pick-up (wake). Each emits `@@GESTURE` or `@@IMU` for the host; also the TAP-1 hardware bring-up (USB-CDC TX timeout, touch 0xFA init, default QSPI speed, visible state colour). Verified on hardware. |
 
 ## Remaining — product build (best value-to-effort first)
 
