@@ -231,9 +231,18 @@ static void updateAnim(float dt) {
 // bake bg + aura + face into bgCache using the current colour and given glow
 static void bakeScene(float glow) {
   dst = bgCache;
-  fillBg(bgCache);
-  int intenI = (int)(glow * 256.0f); if (intenI < 0) intenI = 0; if (intenI > 256) intenI = 256;
   int ir = (int)aR, ig = (int)aG, ib = (int)aB;
+  // Tint the whole background by the state colour (scaled by glow). The bright
+  // aura core is hidden behind the opaque white face, so on the panel the colour
+  // is otherwise nearly invisible; flooding the background makes it read.
+  {
+    float tf = clamp01(glow * 0.6f);
+    uint16_t bgcol = pack565((int)(12 + (ir - 12) * tf), (int)(12 + (ig - 12) * tf), (int)(15 + (ib - 15) * tf));
+    uint32_t two = ((uint32_t)bgcol << 16) | bgcol;
+    uint32_t *bp = (uint32_t *)bgCache; int bn = (W * H) >> 1;
+    for (int i = 0; i < bn; i++) bp[i] = two;
+  }
+  int intenI = (int)(glow * 256.0f); if (intenI < 0) intenI = 0; if (intenI > 256) intenI = 256;
   int aw = (int)(intenI * 205 / 256);   // peak aura alpha scale
   for (int py = 0; py < ABS_; py++) {
     int sy = AY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
@@ -305,7 +314,7 @@ static bool pendingDouble = false;
 static unsigned long nextGazeAt = 0, gazeUntil = 0;
 static bool gazing = false;
 static unsigned long nextAutoAt = 0;
-static bool demoActive = true;
+static bool demoActive = false;
 static unsigned long lastFrame = 0, fpsT0 = 0;
 static int frames = 0; static unsigned long accR = 0, accP = 0;
 
@@ -494,22 +503,40 @@ static void touchProbe() {
   for (int i = 0; i < 2; i++) { Wire.beginTransmission(cand[i]); if (Wire.endTransmission() == 0) { touchAddr = cand[i]; break; } }
   Serial.printf("[atom] touch addr: 0x%02X\n", touchAddr);
 }
+// CST816 needs its interrupt/report mode register (0xFA) written once after the
+// expander reset. Without it the chip ACKs on I2C but never populates its touch
+// registers. Mirrors Waveshare Arduino_CST816x begin() (0xFA=0x10 then 0x40).
+static void touchWr(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(touchAddr); Wire.write(reg); Wire.write(val); Wire.endTransmission();
+}
+static void touchInit() {
+  if (!touchAddr) { Serial.println("[atom] touchInit skipped (no addr)"); return; }
+  touchWr(0xFA, 0x10); delay(20);
+  touchWr(0xFA, 0x40); delay(20);
+  uint8_t id = 0;
+  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0xA7);
+  if (Wire.endTransmission(false) == 0 && Wire.requestFrom((int)touchAddr, 1) == 1) id = Wire.read();
+  Serial.printf("[atom] touchInit done (reg 0xFA set), chipID=0x%02X\n", id);
+}
 static bool touchDown = false; static unsigned long touchT0 = 0;
+// Single-tap (finger down then up within 600 ms) toggles recording. Reads the
+// CST816 FingerNum register (0x02); touchInit() must have run first.
 static void pollTouch() {
   if (!touchAddr) return;
-  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0x01);
+  Wire.beginTransmission(touchAddr); Wire.write((uint8_t)0x02);
   if (Wire.endTransmission(false) != 0) return;
-  if (Wire.requestFrom((int)touchAddr, 6) != 6) return;
-  Wire.read();
-  uint8_t fn = Wire.read();
-  Wire.read(); Wire.read(); Wire.read(); Wire.read();
-  bool down = (fn & 0x0F) > 0;
+  if (Wire.requestFrom((int)touchAddr, 1) != 1) return;
+  bool down = (Wire.read() & 0x0F) > 0;
   if (down && !touchDown) { touchDown = true; touchT0 = millis(); }
-  else if (!down && touchDown) { touchDown = false; if (millis() - touchT0 < 600) toggleRec(); }
+  else if (!down && touchDown) {
+    touchDown = false;
+    if (millis() - touchT0 < 600) { Serial.println("[atom] tap"); toggleRec(); }
+  }
 }
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);   // never block the loop when no USB host is reading the port
   delay(300);
   Serial.println();
   Serial.println("[atom] Stage B (optimised) booting");
@@ -517,8 +544,8 @@ void setup() {
 
   Wire.begin(IIC_SDA, IIC_SCL);
   expanderReset();
-  if (!gfx->begin(80000000)) Serial.println("[atom] gfx->begin() FAILED");
-  else Serial.println("[atom] gfx->begin(80MHz) ok");
+  if (!gfx->begin()) Serial.println("[atom] gfx->begin() FAILED");
+  else Serial.println("[atom] gfx->begin(default speed) ok");
   gfx->setBrightness(255);
   gfx->fillScreen(RGB565_BLACK);
 
@@ -547,6 +574,7 @@ void setup() {
   audioInit();
   i2cScan();
   touchProbe();
+  touchInit();
   recCap = (size_t)RATE * REC_MAX_SEC;
   recBuf = (int16_t *)ps_malloc(recCap * sizeof(int16_t));
   if (!recBuf) Serial.println("[atom] rec buffer alloc FAILED");

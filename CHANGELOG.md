@@ -6,6 +6,10 @@ everything sits under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Companion face firmware now runs standalone, with working touch and a visible per-state colour** (TAP-1 hardware bring-up). Four device bugs fixed: (1) USB-CDC serial now sets `setTxTimeoutMs(0)`, so the render loop no longer blocks and freezes the face a few seconds after boot whenever no host is reading the port - the root of "graphics frozen, touch dead" when run untethered; (2) the CST816 touchscreen is initialised (interrupt/report register 0xFA) so it reports touches instead of only ACKing at 0x15; (3) the CO5300 AMOLED runs at the library-default QSPI clock instead of 80 MHz, so full-frame writes land (at 80 MHz only the short eye-band strip got through); (4) each Face_State tints the whole background so the colour reads on the panel (the colour-from-behind halo was hidden behind the opaque white face). Demo auto-cycling is off by default. Verified untethered on hardware: the face stays alive, a tap toggles the red recording look, a second tap returns to idle.
+
 ### Changed
 
 - **Reconciled the implementation plan to the companion face** (CHORE-1). Tasks 12.4 and 15.1 in `tasks.md` dropped the LED_Ring, dual-arc, and 1950s-nucleus/orbits wording for the on-screen `Status_Colour`, the split colour field, a display-fault report to the service, and the two-eyed face form. Format validation passes.
