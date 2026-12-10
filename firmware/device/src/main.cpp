@@ -38,6 +38,7 @@ static const float CXf = W * 0.5f, CYf = H * 0.5f;
 // face geometry (soft squircle) and eyes
 static const float FACE_HW = 152, FACE_HH = 150, FACE_R = 120;
 static const float EYE_HW = 20, EYE_HH = 46, EYE_R = 20, EYE_DX = 50, EYE_DY = -34;
+static const float EYE_CURVE = 4.0f;    // faint lens curvature (px rise at the outer corner)
 
 // ---- buffers (all PSRAM) ----
 static uint16_t *fb = nullptr;        // frame pushed to the panel
@@ -98,13 +99,19 @@ static void buildFaceMap() {
       float cov = 0.5f - d; cov = clamp01(cov);
       int i = py * FBW + px;
       faceCov[i] = (uint8_t)(cov * 255.0f);
-      // shaded base: vertical gradient + top-left gloss
-      float t = (float)py / FBH;
-      int base = 255 - (int)(t * 16.0f);
-      int r = base, g = base, b = base + 6; if (b > 255) b = 255;
-      float gx = px - lcx * 0.60f, gy = py - lcy * 0.54f;
-      float gloss = 1.0f - (gx * gx + gy * gy) / (FACE_HW * FACE_HW * 0.42f);
-      if (gloss > 0) { int ga = (int)(gloss * 55); r += ga; g += ga; b += ga;
+      // shaded base: graduated shadow (vertical gradient + a radial vignette
+      // from an upper-left light), then a crisp gloss - gives the blob depth.
+      float t = (float)py / FBH;                      // 0 top .. 1 bottom
+      int base = 248 - (int)(t * 40.0f);              // brighter crown, darker foot
+      float lxp = lcx * 0.60f, lyp = lcy * 0.52f;     // virtual light position
+      float ddx = px - lxp, ddy = py - lyp;
+      float rad = sqrtf(ddx * ddx + ddy * ddy) / (FACE_HW * 1.22f);
+      float shade = 1.0f - rad * rad * 0.42f; if (shade < 0.5f) shade = 0.5f;
+      int v = (int)(base * shade);
+      int r = v, g = v, b = v + 7; if (b > 255) b = 255;
+      float gx = px - lcx * 0.58f, gy = py - lcy * 0.50f;
+      float gloss = 1.0f - (gx * gx + gy * gy) / (FACE_HW * FACE_HW * 0.34f);
+      if (gloss > 0) { int ga = (int)(gloss * gloss * 72); r += ga; g += ga; b += ga;
         if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255; }
       faceBase[i] = pack565(r, g, b);
     }
@@ -141,12 +148,15 @@ static void drawEyePill(float cx, float cy, float hw, float hh, float rad, float
     for (int x = x0; x <= x1; x++) {
       float dx = x - cx, dy = y - cy;
       float lx = dx * ct + dy * st, ly = -dx * st + dy * ct;
+      ly -= EYE_CURVE * (lx * lx) / (hw * hw);   // faint lens curvature
       float px = fabsf(lx) - bx, py = fabsf(ly) - by;
       float mx = px > 0 ? px : 0, my = py > 0 ? py : 0;
       float inside = fmaxf(px, py); if (inside > 0) inside = 0;
       float d = sqrtf(mx * mx + my * my) + inside - rad;
       float cov = 0.5f - d; if (cov <= 0) continue; if (cov > 1) cov = 1;
-      blendPx(x, y, EYE_R_COL, EYE_G_COL, EYE_B_COL, (int)(cov * 256));
+      float topf = clamp01(0.5f - ly / (hh * 2.0f));          // 1 near the top of the eye
+      int hl = (int)(topf * topf * 26.0f);                    // soft upper gloss
+      blendPx(x, y, EYE_R_COL + hl, EYE_G_COL + hl, EYE_B_COL + hl + 2, (int)(cov * 256));
     }
   }
 }
@@ -177,9 +187,9 @@ struct Expr {
 };
 static const Expr EXPR[] = {
   {"idle",      138,144,160, 0.92f, -8,  8,   0,  0, 0.12f, 0.00f, SH_PILL,  false,false},
-  {"thinking",   46,134,222, 0.55f, -4, -4,  -7, -8, 0.85f, 0.12f, SH_PILL,  true, false},
+  {"thinking",   46,134,222, 0.55f, -4, -4,  -7, -8, 0.85f, 0.12f, SH_PILL,  false, false},
   {"nudge",     245,166, 35, 1.00f,  0,  0,   0,  0, 0.90f, 0.14f, SH_HAPPY, false,false},
-  {"recording", 215, 38, 61, 1.08f,  0,  0,   0,  0, 1.00f, 0.20f, SH_PILL,  true, false},
+  {"recording", 222, 44, 62, 0.50f, -5,  5,   0,  3, 1.00f, 0.22f, SH_PILL,  false, false},
   {"working",   108, 74,182, 0.50f,  6, -6,   0,  0, 0.90f, 0.14f, SH_PILL,  false,false},
   {"quiet",      59, 53, 97, 1.00f,  0,  0,   0,  0, 0.30f, 0.14f, SH_CLOSED,false,false},
   {"error",     244, 96, 54, 0.60f, 16,-16,   0,  0, 0.95f, 0.16f, SH_PILL,  false,true },
@@ -187,6 +197,7 @@ static const Expr EXPR[] = {
 };
 static const int N_EXPR = sizeof(EXPR) / sizeof(EXPR[0]);
 #define IDX_IDLE 0
+#define IDX_REC  3    // recording expression (concentrating look + halo)
 
 static int   curState = IDX_IDLE;
 static float aOpen = 0.92f, aTiltL = -8, aTiltR = 8, aGx = 0, aGy = 0;
@@ -229,8 +240,7 @@ static void bakeScene(float glow) {
       addPx(AX0 + px, sy, ir, ig, ib, (a * aw) >> 8);
     }
   }
-  float et = aTint * 2.6f; if (et > 0.6f) et = 0.6f; int tintI = (int)(et * 256.0f); if (tintI < 0) tintI = 0; if (tintI > 256) tintI = 256;
-  for (int py = 0; py < FBH; py++) {
+  for (int py = 0; py < FBH; py++) {               // white 3D face; all colour is the aura behind it
     int sy = FY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
     const uint8_t *cr = &faceCov[py * FBW];
     const uint16_t *cb = &faceBase[py * FBW];
@@ -238,10 +248,7 @@ static void bakeScene(float glow) {
       int cov = cr[px]; if (!cov) continue;
       uint16_t base = cb[px];
       int br = ((base >> 11) & 0x1F) << 3, bg = ((base >> 5) & 0x3F) << 2, bb = (base & 0x1F) << 3;
-      int r = br + (((ir - br) * tintI) >> 8);
-      int g = bg + (((ig - bg) * tintI) >> 8);
-      int b = bb + (((ib - bb) * tintI) >> 8);
-      blendPx(FX0 + px, sy, r, g, b, cov == 255 ? 256 : cov);
+      blendPx(FX0 + px, sy, br, bg, bb, cov == 255 ? 256 : cov);
     }
   }
   bR = aR; bG = aG; bB = aB; bTint = aTint; bGlow = glow;
@@ -277,8 +284,14 @@ static void renderFrame() {
     drawEyeHappy(ex + EYE_DX, ey, EYE_HW + 2);
   } else {
     float hh = EYE_HH * aOpen * blinkF;
-    drawEyePill(ex - EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltL * (float)(PI / 180.0));
-    drawEyePill(ex + EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltR * (float)(PI / 180.0));
+    float exr = ex;
+    if (curState == IDX_REC) {                 // concentrating: focus breathing + a slow scan
+      float foc = sinf(t * (2 * PI / 2.4f));
+      hh *= 0.88f + 0.12f * (0.5f + 0.5f * foc);
+      exr += foc * 3.0f;
+    }
+    drawEyePill(exr - EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltL * (float)(PI / 180.0));
+    drawEyePill(exr + EYE_DX, ey, EYE_HW, hh, EYE_R, aTiltR * (float)(PI / 180.0));
   }
 }
 
