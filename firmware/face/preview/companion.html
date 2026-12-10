@@ -13,10 +13,18 @@
   html, body { height: 100%; }
   body { margin: 0; background: radial-gradient(130% 130% at 50% 18%, #17171d 0%, var(--bg) 60%);
     color: #e8e8ef; font-family: "Century Gothic", system-ui, sans-serif;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 100%; perspective: 1100px; }
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 100%; }
 
-  .scene { position: relative; width: 360px; height: 360px; display: grid; place-items: center;
-    transform-style: preserve-3d; will-change: transform; }
+  /* the device window - the real 368x448 AMOLED; its content is clipped to the glass */
+  .device { position: relative; width: 368px; height: 448px; border-radius: 46px; overflow: hidden;
+    background: radial-gradient(130% 120% at 50% 18%, #16161c 0%, var(--bg) 72%);
+    box-shadow: 0 34px 90px rgba(0,0,0,.6), 0 0 0 10px #090a0d, 0 0 0 12px #2a2a33,
+      inset 0 0 46px rgba(0,0,0,.55); perspective: 1100px; }
+  .tilt { position: absolute; inset: 0; will-change: transform; }
+  .stage { position: absolute; inset: 0; display: grid; place-items: center;
+    transform-origin: 50% 50%; transition: transform .7s cubic-bezier(.22,.61,.36,1); }
+  /* idle tucks into the bottom-left corner, 20% larger, peeking from behind the edge */
+  .stage.pose-idle { transform: translate(-30%, 33%) scale(1.2); }
 
   /* coloured light BEHIND the face - a lamp on its rear that haloes round the
      silhouette and rim-lights the edge. Pulses while an activity runs. */
@@ -63,6 +71,7 @@
   .eye.closed { height: 10px; border-radius: 6px; }
 
   body.reduced .face-wrap, body.reduced .aura.pulse, body.reduced .face.shake { animation: none !important; }
+  body.reduced .stage { transition: none; }
 
   .panel { display: flex; flex-wrap: wrap; gap: 8px; max-width: 520px; justify-content: center; }
   button { font: inherit; font-size: 13px; letter-spacing: .04em; color: #e8e8ef;
@@ -76,16 +85,20 @@
 </style>
 </head>
 <body>
-  <div class="scene">
-    <div class="face-wrap">
-      <div class="face" id="face">
-        <div class="eyes" id="eyes">
-          <div class="eye left" id="eyeL"></div>
-          <div class="eye right" id="eyeR"></div>
+  <div class="device">
+    <div class="tilt" id="tilt">
+      <div class="stage" id="stage">
+        <div class="aura" id="aura"></div>
+        <div class="face-wrap">
+          <div class="face" id="face">
+            <div class="eyes" id="eyes">
+              <div class="eye left" id="eyeL"></div>
+              <div class="eye right" id="eyeR"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-    <div class="aura" id="aura"></div>
   </div>
   <div class="caption" id="caption">idle</div>
   <div class="panel" id="events"></div>
@@ -111,7 +124,7 @@ const colour = (id) => (id === "idle" || !BY_ID[id]) ? NEUTRAL : BY_ID[id].led.c
 // Per-state eye expression and colour wash. Event colours come from the shared
 // face-model; idle is intentionally neutral so colour only appears on an event.
 const EX = {
-  idle:          { shape:"pill",   open:0.92, tiltL:-8,  tiltR:8,   gaze:[0,0],   glowA:.16, tintA:0,   label:"idle" },
+  idle:          { shape:"pill",   open:0.92, tiltL:-8,  tiltR:8,   gaze:[12,-7], glowA:.16, tintA:0,   label:"idle" },
   thinking:      { shape:"pill",   open:0.55, tiltL:-4,  tiltR:-4,  gaze:[-7,-8], glowA:.92, tintA:.05, label:"thinking", pulse:true },
   nudge_pending: { shape:"happy",  open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.95, tintA:.06, label:"nudge", pulse:true },
   recording:     { shape:"pill",   open:0.5,  tiltL:-5,  tiltR:5,   gaze:[0,3],   glowA:1,   tintA:.08, label:"recording", pulse:true },
@@ -147,6 +160,7 @@ function setExpression(id) {
   face.classList.remove("shake");
   if (e.shake && !reduced()) { void face.offsetWidth; face.classList.add("shake"); }
   caption.textContent = e.label;
+  document.getElementById("stage").classList.toggle("pose-idle", id === "idle");
   setGaze(e.gaze[0], e.gaze[1]);
   applyEyes();
   for (const b of document.querySelectorAll("#events button")) b.classList.toggle("on", b.dataset.id === id);
@@ -204,14 +218,14 @@ document.getElementById("reduced").addEventListener("change", (ev) => {
 
 // Respond to motion: on a desktop the pointer stands in for device tilt; a phone
 // (or the device QMI8658 IMU) drives the same parallax via deviceorientation.
-const scene = document.querySelector(".scene");
+const tiltEl = document.querySelector(".tilt");
 let tgX = 0, tgY = 0, curX = 0, curY = 0;
 const setTilt = (nx, ny) => { tgX = Math.max(-1, Math.min(1, nx)); tgY = Math.max(-1, Math.min(1, ny)); };
 addEventListener("pointermove", (e) => setTilt((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 addEventListener("deviceorientation", (e) => { if (e.gamma != null) setTilt(e.gamma / 35, (e.beta - 25) / 35); });
 (function tiltLoop() {
   if (reduced()) { curX = 0; curY = 0; } else { curX += (tgX - curX) * 0.1; curY += (tgY - curY) * 0.1; }
-  scene.style.transform = `rotateY(${curX * 8}deg) rotateX(${-curY * 7}deg) translate(${curX * 7}px, ${curY * 5}px)`;
+  tiltEl.style.transform = `rotateY(${curX * 8}deg) rotateX(${-curY * 7}deg) translate(${curX * 7}px, ${curY * 5}px)`;
   requestAnimationFrame(tiltLoop);
 })();
 setExpression("idle");

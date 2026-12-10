@@ -1,48 +1,50 @@
-# Companion touch-gesture plan
+# Companion interaction gestures
 
-The Atom_Companion (Waveshare ESP32-S3-Touch-AMOLED-1.8) has a single-touch
-capacitive panel (CST816 family) that reports native gestures: tap, double-tap,
-long-press, and swipe up/down/left/right. Plus the physical GPIO0/BOOT button.
-This plan maps those to the companion controls in Requirement 19 / COMPANION-HW.
-It is a proposal for review; the firmware implements the **bold** rows first.
+How you drive the Atom_Companion by hand. Inputs available on the Waveshare
+ESP32-S3-Touch-AMOLED-1.8: a single-touch capacitive panel (CST816 family:
+tap, double-tap, long-press, swipe up/down/left/right), a QMI8658 6-axis IMU
+(tilt, shake, orientation, wake-on-motion), and the physical GPIO0/BOOT button.
+This maps them to the Requirement 19 / COMPANION-HW controls.
 
-## Principles
+Principles: one obvious primary tap per context; a long press is always a
+stop/safety action; nothing destructive is bound to touch alone; the physical
+button is the hard kill-switch and is never overridden by the screen.
 
-- One primary action per context on a single **tap** - it should always be
-  obvious what a tap does right now.
-- A long press is always a stop/safety action. It can never make things worse.
-- The physical BOOT button is the hardware kill-switch and is never overridden
-  by the touchscreen (UI_Navigator stop, per COMPANION-HW).
-- Destructive or irreversible actions are never bound to touch alone.
+## Agreed set
 
-## Gesture map by context
+### Touch
 
-| Gesture | Idle | **Recording** | Nudge pending | Navigator active |
-|---------|------|---------------|---------------|------------------|
-| **Single tap** | **Start recording** | **Stop recording** | Acknowledge the current Nudge | (hint: use long-press to stop) |
-| Double tap | Status glance (battery, link, time) | Toggle mic mute | Snooze the current Nudge | - |
-| Long press (>=1s) | Toggle chime mute | Stop recording (safety) | Snooze the current Nudge | **Stop the Navigator** |
-| Swipe left / right | - | - | Previous / next Nudge | - |
-| Swipe up | - | - | Snooze and collapse | - |
-| Swipe down | Dim / sleep the display | - | Dismiss the preview (keep the Nudge) | - |
-| Physical BOOT button | - | Stop recording | - | **Stop the Navigator (hard)** |
+| Gesture | Action |
+|---------|--------|
+| Single tap | **Toggle recording** - start capture when idle, stop it when recording. |
+| Single tap *while a Nudge is showing* | Acknowledge that Nudge (tap only toggles recording when no Nudge is on screen). |
+| Long press (~1s) | Stop whatever is running (recording or the UI_Navigator) - the safe "halt". |
+| Swipe left / right | Previous / next pending Nudge. |
+| Swipe up | Snooze the shown Nudge. |
+| Swipe down | Dim / sleep the display (any touch wakes it). |
+| Double tap | Mic mute on/off while recording. |
 
-Notes:
-- "Tap to toggle record" is the primary interaction: a tap starts capture when
-  idle and stops it when recording, with the consent notice on first start.
-- Acknowledge / snooze / cycle are Nudge state changes only; they never carry an
-  Approval (companion actions stay inside the Companion_Action_Set, Req 19).
-- A full-screen long press maps to the current context stop, so the stop target
-  is always the thing currently running.
+### Motion (QMI8658 IMU)
 
-## Visual feedback
+| Motion | Action |
+|--------|--------|
+| Pick it up (wake-on-motion) | Wake + brighten from a dimmed idle. |
+| Turn it face-down | Mute chime / do-not-disturb; face-up resumes. |
+| Tilt | Parallax lean of the face (ambient life, not an action). |
+| Shake | Dismiss the current Nudge. |
 
-Every gesture gives immediate on-face feedback within ~100 ms: a Status_Colour
-wash change, the recording concentrating look, or a brief badge. Recording shows
-the halo + elapsed time and the PRESS TO STOP prompt (protected overlays, Req 24).
+### Always on (safety)
 
-## Implemented now
+| Input | Action |
+|-------|--------|
+| Physical BOOT button | Hard-stop the UI_Navigator. Never overridden by the touchscreen. |
 
-- Single tap toggles recording (idle <-> recording) and drives the recording
-  Face_State. The rest of the map lands as the Nudge and Navigator features
-  arrive on the companion.
+## Implementation order
+
+1. **Single tap -> toggle recording** (first; folded into the face firmware with
+   the mic capture).
+2. Long-press stop, then the Nudge gestures (swipes, acknowledge) as Nudges land.
+3. Motion gestures as the IMU is wired in (tilt lean is already prototyped).
+
+Every gesture gives immediate on-face feedback within ~100 ms: a backlight colour
+change, the recording concentrating look, or a brief badge.
