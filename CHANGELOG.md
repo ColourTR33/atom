@@ -12,6 +12,8 @@ everything sits under Unreleased.
 
 ### Changed
 
+- **Companion face polish** (TAP-1 follow-up). Mic gain lowered 5 -> 3 so loud speech no longer clips at full scale. A Face_State colour change is now a single optimised rebake - the colour snaps instead of fading over several frames and the opaque face interior is drawn by a straight copy rather than a per-pixel blend - so the switch no longer stutters (bake-window render dropped from ~94 ms to ~26 ms).
+
 - **Reconciled the implementation plan to the companion face** (CHORE-1). Tasks 12.4 and 15.1 in `tasks.md` dropped the LED_Ring, dual-arc, and 1950s-nucleus/orbits wording for the on-screen `Status_Colour`, the split colour field, a display-fault report to the service, and the two-eyed face form. Format validation passes.
 
 - **Reconverged the feature branches into `main`** (CHORE-2). `slice-f/companion-face` and `phase-2/atom-core` fast-forwarded onto `main`; the superseded `phase-1/approval-gate` prototype (a `.mjs` gate redone as `core/gate.ts`) folded in with a `-s ours` merge so its stale files stay out. `main` is now the single source of truth.

@@ -216,6 +216,10 @@ static void approach(float &v, float t, float k) { v += (t - v) * k; }
 static void setState(int s) {
   if (s < 0 || s >= N_EXPR) s = IDX_IDLE;
   curState = s; curShape = EXPR[s].shape; curPulse = EXPR[s].pulse;
+  // Snap the bake-affecting colour/glow so a state change triggers one rebake
+  // frame rather than several across the fade (the eyes still animate smoothly).
+  aR = EXPR[s].cr; aG = EXPR[s].cg; aB = EXPR[s].cb;
+  aGlow = EXPR[s].glowA; aTint = EXPR[s].tintA;
   if (EXPR[s].shake) shakeEnv = 1.0f;
 }
 static void updateAnim(float dt) {
@@ -256,11 +260,14 @@ static void bakeScene(float glow) {
     int sy = FY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
     const uint8_t *cr = &faceCov[py * FBW];
     const uint16_t *cb = &faceBase[py * FBW];
+    uint16_t *drow = &dst[sy * W];
     for (int px = 0; px < FBW; px++) {
       int cov = cr[px]; if (!cov) continue;
+      int sx = FX0 + px; if ((unsigned)sx >= (unsigned)W) continue;
+      if (cov >= 255) { drow[sx] = cb[px]; continue; }   // opaque interior: straight copy
       uint16_t base = cb[px];
       int br = ((base >> 11) & 0x1F) << 3, bg = ((base >> 5) & 0x3F) << 2, bb = (base & 0x1F) << 3;
-      blendPx(FX0 + px, sy, br, bg, bb, cov == 255 ? 256 : cov);
+      blendPx(sx, sy, br, bg, bb, cov);
     }
   }
   bR = aR; bG = aG; bB = aB; bTint = aTint; bGlow = glow;
@@ -405,7 +412,7 @@ static void pollSerial() {
 #define I2S_DI_IO  10
 #define PA_PIN     46
 #define RATE       16000
-#define MIC_GAIN   5
+#define MIC_GAIN   3
 #define REC_MAX_SEC 45
 
 static I2SClass i2s;
