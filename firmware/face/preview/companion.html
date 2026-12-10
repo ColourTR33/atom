@@ -13,25 +13,36 @@
   html, body { height: 100%; }
   body { margin: 0; background: radial-gradient(130% 130% at 50% 18%, #17171d 0%, var(--bg) 60%);
     color: #e8e8ef; font-family: "Century Gothic", system-ui, sans-serif;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 100%; }
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; min-height: 100%; perspective: 1100px; }
 
-  .scene { position: relative; width: 360px; height: 360px; display: grid; place-items: center; }
+  .scene { position: relative; width: 360px; height: 360px; display: grid; place-items: center;
+    transform-style: preserve-3d; will-change: transform; }
 
-  /* coloured aura that washes in when an event fires */
-  .aura { position: absolute; width: 300px; height: 300px; border-radius: 50%;
-    background: radial-gradient(circle, var(--glow) 0%, transparent 70%);
-    opacity: var(--glowA); filter: blur(14px); transition: opacity .6s ease, background .6s ease; }
-  .face.pulse ~ .aura, .aura.pulse { animation: pulse 1.5s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { opacity: calc(var(--glowA) * .55); } 50% { opacity: var(--glowA); } }
+  /* coloured light BEHIND the face - a lamp on its rear that haloes round the
+     silhouette and rim-lights the edge. Pulses while an activity runs. */
+  .aura { position: absolute; width: 372px; height: 372px; border-radius: 50%; z-index: 0;
+    background: radial-gradient(circle, var(--glow) 0%,
+      color-mix(in srgb, var(--glow) 55%, transparent) 40%, transparent 70%);
+    opacity: var(--glowA); filter: blur(30px); will-change: opacity, transform;
+    transition: opacity .6s ease, background .6s ease; }
+  .aura.pulse { animation: pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse {
+    0%,100% { opacity: calc(var(--glowA) * .45); transform: scale(.9); }
+    50%     { opacity: var(--glowA);             transform: scale(1.08); }
+  }
 
-  .face-wrap { animation: breathe 5.2s ease-in-out infinite; }
+  .face-wrap { position: relative; z-index: 1; animation: breathe 5.2s ease-in-out infinite; }
   @keyframes breathe { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-6px) scale(1.012); } }
 
   .face { position: relative; width: 260px; height: 260px; border-radius: 46% / 48%;
     background:
-      radial-gradient(120% 120% at 36% 30%, #ffffff 0%, #fbfbfe 46%, var(--faceLo) 100%);
-    box-shadow: 0 26px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04) inset,
-      0 0 60px 6px color-mix(in srgb, var(--glow) calc(var(--glowA) * 100%), transparent);
+      radial-gradient(132% 126% at 33% 25%, #ffffff 0%, #f5f5fb 36%, #dcdce8 72%, #c6c6d4 100%);
+    box-shadow:
+      0 32px 56px rgba(0,0,0,.55),                                                      /* contact shadow */
+      inset -22px -26px 48px rgba(58,60,86,.40),                                        /* lower-right form shadow */
+      inset 16px 18px 36px rgba(255,255,255,.60),                                       /* upper-left fill light */
+      0 0 60px 10px color-mix(in srgb, var(--glow) calc(var(--glowA) * 95%), transparent),   /* backlight bleed */
+      inset 0 0 30px color-mix(in srgb, var(--glow) calc(var(--glowA) * 60%), transparent);  /* coloured rim from behind */
     transition: box-shadow .6s ease, background .6s ease;
     display: grid; place-items: center; overflow: hidden; }
   /* subtle event tint washed over the white face */
@@ -100,14 +111,14 @@ const colour = (id) => (id === "idle" || !BY_ID[id]) ? NEUTRAL : BY_ID[id].led.c
 // Per-state eye expression and colour wash. Event colours come from the shared
 // face-model; idle is intentionally neutral so colour only appears on an event.
 const EX = {
-  idle:          { shape:"pill",   open:0.92, tiltL:-8,  tiltR:8,   gaze:[0,0],   glowA:.12, tintA:0,   label:"idle" },
-  thinking:      { shape:"pill",   open:0.55, tiltL:-4,  tiltR:-4,  gaze:[-7,-8], glowA:.85, tintA:.12, label:"thinking" },
-  nudge_pending: { shape:"happy",  open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.9,  tintA:.14, label:"nudge" },
-  recording:     { shape:"pill",   open:1.08, tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:1,   tintA:.2,  label:"recording", pulse:true },
-  ui_navigator:  { shape:"pill",   open:0.5,  tiltL:6,   tiltR:-6,  gaze:[0,0],   glowA:.9,  tintA:.14, label:"working" },
-  quiet_hours:   { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.3,  tintA:.14, label:"quiet hours" },
-  error:         { shape:"pill",   open:0.6,  tiltL:16,  tiltR:-16, gaze:[0,0],   glowA:.95, tintA:.16, label:"error", shake:true },
-  offline:       { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.28, tintA:.2,  label:"offline" },
+  idle:          { shape:"pill",   open:0.92, tiltL:-8,  tiltR:8,   gaze:[0,0],   glowA:.16, tintA:0,   label:"idle" },
+  thinking:      { shape:"pill",   open:0.55, tiltL:-4,  tiltR:-4,  gaze:[-7,-8], glowA:.92, tintA:.05, label:"thinking", pulse:true },
+  nudge_pending: { shape:"happy",  open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.95, tintA:.06, label:"nudge", pulse:true },
+  recording:     { shape:"pill",   open:0.5,  tiltL:-5,  tiltR:5,   gaze:[0,3],   glowA:1,   tintA:.08, label:"recording", pulse:true },
+  ui_navigator:  { shape:"pill",   open:0.5,  tiltL:6,   tiltR:-6,  gaze:[0,0],   glowA:.92, tintA:.05, label:"working", pulse:true },
+  quiet_hours:   { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.34, tintA:.04, label:"quiet hours" },
+  error:         { shape:"pill",   open:0.6,  tiltL:16,  tiltR:-16, gaze:[0,0],   glowA:.95, tintA:.07, label:"error", shake:true, pulse:true },
+  offline:       { shape:"closed", open:1.0,  tiltL:0,   tiltR:0,   gaze:[0,0],   glowA:.3,  tintA:.05, label:"offline" },
 };
 const ORDER = ["idle","thinking","nudge_pending","recording","ui_navigator","quiet_hours","error","offline"];
 
@@ -191,6 +202,18 @@ document.getElementById("reduced").addEventListener("change", (ev) => {
   setExpression(current);
 });
 
+// Respond to motion: on a desktop the pointer stands in for device tilt; a phone
+// (or the device QMI8658 IMU) drives the same parallax via deviceorientation.
+const scene = document.querySelector(".scene");
+let tgX = 0, tgY = 0, curX = 0, curY = 0;
+const setTilt = (nx, ny) => { tgX = Math.max(-1, Math.min(1, nx)); tgY = Math.max(-1, Math.min(1, ny)); };
+addEventListener("pointermove", (e) => setTilt((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
+addEventListener("deviceorientation", (e) => { if (e.gamma != null) setTilt(e.gamma / 35, (e.beta - 25) / 35); });
+(function tiltLoop() {
+  if (reduced()) { curX = 0; curY = 0; } else { curX += (tgX - curX) * 0.1; curY += (tgY - curY) * 0.1; }
+  scene.style.transform = `rotateY(${curX * 8}deg) rotateX(${-curY * 7}deg) translate(${curX * 7}px, ${curY * 5}px)`;
+  requestAnimationFrame(tiltLoop);
+})();
 setExpression("idle");
 scheduleBlink();
 scheduleLook();
