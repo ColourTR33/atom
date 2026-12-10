@@ -52,14 +52,8 @@
   .eyes { position: relative; display: flex; gap: 46px; z-index: 2; will-change: transform; }
   .eye { position: relative; width: 34px; height: 76px; border-radius: 17px; overflow: hidden; transform-origin: center; will-change: transform;
     background: radial-gradient(62% 54% at 42% 30%, #2c2c37 0%, #17171d 56%, #0e0e13 100%); }
-  .eye .glint { position: absolute; width: 11px; height: 11px; left: 8px; top: 12px; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 70%);
-    transform: translate(var(--gx,0px), var(--gy,0px)); }
-  .eye .glint.small { width: 5px; height: 5px; left: 21px; top: 40px; opacity: .55; }
   .eye.happy { background: transparent; border-top: 13px solid #16161c; height: 30px; width: 44px; border-radius: 44px 44px 0 0; }
-  .eye.happy .glint { display: none; }
   .eye.closed { height: 10px; border-radius: 6px; }
-  .eye.closed .glint { display: none; }
 
   body.reduced .face-wrap, body.reduced .aura.pulse, body.reduced .face.shake { animation: none !important; }
 
@@ -83,8 +77,8 @@
         <div class="face-wrap" id="faceWrap">
           <div class="face" id="face">
             <div class="eyes" id="eyes">
-              <div class="eye left" id="eyeL"><div class="glint"></div><div class="glint small"></div></div>
-              <div class="eye right" id="eyeR"><div class="glint"></div><div class="glint small"></div></div>
+              <div class="eye left" id="eyeL"></div>
+              <div class="eye right" id="eyeR"></div>
             </div>
           </div>
         </div>
@@ -104,7 +98,6 @@ import { BY_ID } from "../face-model.mjs";
 const $ = (id) => document.getElementById(id);
 const device = $("device"), tiltEl = $("tilt"), stage = $("stage"), aura = $("aura"),
       face = $("face"), eyes = $("eyes"), eyeL = $("eyeL"), eyeR = $("eyeR"), caption = $("caption");
-const glints = [...document.querySelectorAll(".glint")];
 const root = document.documentElement;
 const reduced = () => document.body.classList.contains("reduced");
 const nowMs = () => performance.now();
@@ -239,8 +232,6 @@ function loop() {
   eyeL.style.transform = `rotate(${tlT + wob}deg) scale(${sq}, ${clamp(openCur, 0.04, 1.3)})`;
   eyeR.style.transform = `rotate(${trT - wob}deg) scale(${sq}, ${clamp(openCur, 0.04, 1.3)})`;
 
-  const gxp = (-curX * 4).toFixed(1) + "px", gyp = (-curY * 4).toFixed(1) + "px";
-  for (const g of glints) { g.style.setProperty("--gx", gxp); g.style.setProperty("--gy", gyp); }
 
   requestAnimationFrame(loop);
 }
