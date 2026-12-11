@@ -338,13 +338,30 @@ def run_session(reader, rate, args) -> None:
         # any other mid-session line is stray device noise; ignore it
 
 
-def do_listen(reader, args) -> int:
+def do_listen(reader, ser, args) -> int:
     print("listening - tap the device to start, speak, tap again to stop (Ctrl-C to quit)")
+    nm = None
+    if getattr(args, "nudges", None):
+        from nudges import NudgeManager
+
+        def _send(cmd):
+            try:
+                ser.write((cmd + "\n").encode())
+                ser.flush()
+            except Exception:  # noqa: BLE001
+                pass
+
+        nm = NudgeManager(args.nudges, _send)
     while True:
         if reader.dead:                      # transport dropped -> let the caller reconnect
+            if nm:
+                nm.stop()
             print("connection lost")
             return 0
         line = reader.read_line(time.time() + 2.0)
+        if nm:
+            nm.tick()                        # fire a due reminder (never during a recording:
+                                             # run_session blocks this loop while capturing)
         if line is None:
             continue
         if line.startswith("@@WAVSTART"):
@@ -352,6 +369,8 @@ def do_listen(reader, args) -> int:
             print("listening - tap to record again...")
         elif line.startswith("@@"):
             dispatch_event(line)
+            if nm and line.startswith("@@GESTURE "):
+                nm.on_gesture(line.split()[1])
         elif line.strip():
             print("  device: " + line)
 
@@ -416,7 +435,7 @@ def run_forever(args) -> int:
         print("connected; listening")
         reader = SerialReader(ser)
         try:
-            do_listen(reader, args)
+            do_listen(reader, ser, args)
         except Exception as e:  # noqa: BLE001
             print("listener error: %s" % e)
         finally:
@@ -445,6 +464,8 @@ def main() -> int:
                     help="save each recording to <dir>/<timestamp>/ instead of overwriting session.*")
     ap.add_argument("--log", default=None,
                     help="append all output to this UTF-8 log file (for the daily service)")
+    ap.add_argument("--nudges", default=None,
+                    help="reminders file to drive nudges on the device (R13)")
     args = ap.parse_args()
 
     if args.log:
@@ -472,7 +493,7 @@ def main() -> int:
         return 2
     reader = SerialReader(ser)
     try:
-        return do_listen(reader, args) if args.listen else do_rec(reader, ser, args)
+        return do_listen(reader, ser, args) if args.listen else do_rec(reader, ser, args)
     finally:
         reader.stop()
         ser.close()

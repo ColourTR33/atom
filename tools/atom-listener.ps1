@@ -12,6 +12,7 @@ $localai = Join-Path $repo 'local-ai'
 $base    = Join-Path $env:USERPROFILE 'Atom'
 $rec     = Join-Path $base 'Recordings'
 $log     = Join-Path $base 'atom-listener.log'
+$rem     = Join-Path $base 'reminders.txt'
 New-Item -ItemType Directory -Force -Path $rec | Out-Null
 
 # rotate the log if it has grown large
@@ -26,7 +27,7 @@ foreach ($c in @('python', 'py')) {
 if (-not $py) { ("[{0}] python not found on PATH" -f (Get-Date)) | Add-Content $log -Encoding utf8; exit 1 }
 
 $pyArgs = @('-u', 'capture_serial.py', '--wifi', '--listen', '--transcribe', '--note',
-            '--reconnect', '--sessions-dir', $rec, '--log', $log)
+            '--reconnect', '--sessions-dir', $rec, '--log', $log, '--nudges', $rem)
 if ($env:ATOM_TOKEN) { $pyArgs += @('--token', $env:ATOM_TOKEN) }
 
 Set-Location $localai

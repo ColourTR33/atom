@@ -48,6 +48,24 @@ Stop-Process -Name python
 To record: tap the device, speak, tap again (or long-press) to stop. The
 transcript appears in a new timestamped folder and in the log.
 
+## Reminders (nudges)
+
+Edit `%USERPROFILE%\Atom\reminders.txt` — one reminder per line, `<when> | <text>`:
+
+```
+2026-12-24 09:00 | Wrap the presents     one-off (specific date + time)
+daily 09:00      | Stand-up prep          every day
+weekly Mon 10:00 | Weekly review          every Monday (Mon/Tue/.../Sun)
+```
+
+When one comes due, the companion face shows the amber nudge look and a toast
+pops with the text (the device is the cue; the toast carries the words). On the
+device: **long-press to acknowledge**, **swipe up to snooze** (10 min). Tap is
+left for recording. Edits are picked up live (no restart). A reminder never
+interrupts a meeting in progress — it surfaces once the meeting ends — and only
+reminders whose time is after the service started will fire, so starting the
+service mid-afternoon won't replay the morning's.
+
 ## Security
 
 The device's TCP server is **unauthenticated by default** — anyone on your LAN
