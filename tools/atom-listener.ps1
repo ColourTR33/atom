@@ -25,7 +25,7 @@ foreach ($c in @('python', 'py')) {
 }
 if (-not $py) { ("[{0}] python not found on PATH" -f (Get-Date)) | Add-Content $log -Encoding utf8; exit 1 }
 
-$pyArgs = @('-u', 'capture_serial.py', '--wifi', '--listen', '--transcribe',
+$pyArgs = @('-u', 'capture_serial.py', '--wifi', '--listen', '--transcribe', '--note',
             '--reconnect', '--sessions-dir', $rec, '--log', $log)
 if ($env:ATOM_TOKEN) { $pyArgs += @('--token', $env:ATOM_TOKEN) }
 

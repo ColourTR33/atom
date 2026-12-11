@@ -14,7 +14,7 @@ import urllib.request
 from typing import Any, Dict, List
 
 OLLAMA_URL = os.environ.get("ATOM_OLLAMA_URL", "http://localhost:11434") + "/api/chat"
-DEFAULT_MODEL = os.environ.get("ATOM_OLLAMA_MODEL", "qwen3:8b")
+DEFAULT_MODEL = os.environ.get("ATOM_OLLAMA_MODEL", "gemma3:4b")
 
 SYSTEM = (
     "You convert a meeting transcript into a concise structured note. "

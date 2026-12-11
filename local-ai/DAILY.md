@@ -10,12 +10,13 @@ and PC sleep. Nothing records until you tap the device; the service only waits.
 `tools/atom-listener.ps1` launches:
 
 ```
-python capture_serial.py --wifi --listen --transcribe --reconnect \
+python capture_serial.py --wifi --listen --transcribe --note --reconnect \
        --sessions-dir "%USERPROFILE%\Atom\Recordings" --log "%USERPROFILE%\Atom\atom-listener.log"
 ```
 
 - **Recordings:** `%USERPROFILE%\Atom\Recordings\<YYYYMMDD-HHMMSS>\` — one folder per
-  meeting, with `session.wav` and `session.transcript.txt` (these live outside the
+  meeting, with `session.wav`, `session.transcript.txt`, and the structured
+  Meeting_Note as `session.note.json` + `session.note.md` (these live outside the
   repo, so meeting audio never nears git).
 - **Log:** `%USERPROFILE%\Atom\atom-listener.log` (UTF-8, tail-able while running).
 
@@ -62,6 +63,8 @@ could connect. To lock it down, set a shared secret in both places and restart:
 - The PC must be on and the device on 2.4 GHz WiFi. The service reaches the device
   at `atom.local`; if that ever stops resolving, type `ip` on the device's USB
   serial console and set `--host <ip>` in the launcher.
-- Meeting notes (`--note`, via Ollama) are not in the daily default; add `--note`
-  to `atom-listener.ps1` if you keep Ollama running.
+- Meeting notes are generated per meeting via a local Ollama model (`gemma3:4b`
+  by default — fast and accurate; override with the `ATOM_OLLAMA_MODEL` env var).
+  Keep Ollama running. If it is down the transcript is still saved; only the note
+  is skipped.
 - Recordings accumulate under `~/Atom/Recordings`; prune them yourself as needed.

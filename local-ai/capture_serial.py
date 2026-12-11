@@ -293,8 +293,14 @@ class Session:
             r = subprocess.run(["node", os.path.join(HERE, "serialize_note.ts"), jp],
                                capture_output=True, text=True, timeout=60)
             if r.returncode == 0:
+                mdp = os.path.join(os.path.dirname(self.wavpath), "session.note.md")
+                with open(mdp, "w", encoding="utf-8") as f:
+                    f.write(r.stdout)
                 print("  ================= MEETING NOTE ===============")
                 print(r.stdout)
+                print("  note -> " + mdp)
+            else:
+                print("  (serialize_note failed: %s)" % (r.stderr or "").strip())
         except Exception as e:  # noqa: BLE001
             print("  (note generation failed: %s)" % e)
 
