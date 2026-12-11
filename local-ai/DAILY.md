@@ -1,0 +1,67 @@
+# Atom companion — daily listener service
+
+An always-on host listener so you can just tap the device and talk. It connects
+to the companion over WiFi, waits for tap-driven recordings, transcribes each
+one, and saves it — reconnecting by itself across device reboots, WiFi drops,
+and PC sleep. Nothing records until you tap the device; the service only waits.
+
+## What runs
+
+`tools/atom-listener.ps1` launches:
+
+```
+python capture_serial.py --wifi --listen --transcribe --reconnect \
+       --sessions-dir "%USERPROFILE%\Atom\Recordings" --log "%USERPROFILE%\Atom\atom-listener.log"
+```
+
+- **Recordings:** `%USERPROFILE%\Atom\Recordings\<YYYYMMDD-HHMMSS>\` — one folder per
+  meeting, with `session.wav` and `session.transcript.txt` (these live outside the
+  repo, so meeting audio never nears git).
+- **Log:** `%USERPROFILE%\Atom\atom-listener.log` (UTF-8, tail-able while running).
+
+## Autostart
+
+Installed to run hidden at every logon:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\install-daily-task.ps1    # install
+powershell -ExecutionPolicy Bypass -File tools\uninstall-daily-task.ps1  # remove
+```
+
+Run from an elevated shell it registers a scheduled task (adds restart-on-failure);
+otherwise it drops a hidden shortcut in your Startup folder (no admin needed).
+
+## Day to day
+
+```powershell
+# watch what the service is doing (live)
+Get-Content "$env:USERPROFILE\Atom\atom-listener.log" -Wait
+
+# start it now without waiting for a logon
+powershell -WindowStyle Hidden -File tools\atom-listener.ps1
+
+# stop it
+Stop-Process -Name python
+```
+
+To record: tap the device, speak, tap again (or long-press) to stop. The
+transcript appears in a new timestamped folder and in the log.
+
+## Security
+
+The device's TCP server is **unauthenticated by default** — anyone on your LAN
+could connect. To lock it down, set a shared secret in both places and restart:
+
+1. Device: set `ATOM_TOKEN "your-secret"` in `firmware/device/src/wifi_config.h`,
+   then `pio run -t upload`.
+2. Host: `setx ATOM_TOKEN "your-secret"` (a user env var the launcher picks up),
+   then restart the listener.
+
+## Notes
+
+- The PC must be on and the device on 2.4 GHz WiFi. The service reaches the device
+  at `atom.local`; if that ever stops resolving, type `ip` on the device's USB
+  serial console and set `--host <ip>` in the launcher.
+- Meeting notes (`--note`, via Ollama) are not in the daily default; add `--note`
+  to `atom-listener.ps1` if you keep Ollama running.
+- Recordings accumulate under `~/Atom/Recordings`; prune them yourself as needed.

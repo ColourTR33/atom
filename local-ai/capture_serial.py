@@ -17,6 +17,10 @@ Usage:
   python capture_serial.py --listen --transcribe        # tap device; live transcript
   python capture_serial.py --seconds 180 --transcribe   # host-timed 3-min capture
   python capture_serial.py --seconds 6 --speak "hello" --transcribe
+
+Daily service (stays up, reconnects, one timestamped folder per meeting):
+  python capture_serial.py --wifi --listen --transcribe --reconnect \\
+         --sessions-dir "C:\\Users\\you\\Atom\\Recordings"
 """
 from __future__ import annotations
 
@@ -66,15 +70,20 @@ class SocketTransport:
     def __init__(self, host: str, port: int, token: str | None = None):
         self.sock = socket.create_connection((host, port), timeout=6)
         self.sock.settimeout(0.2)
+        self.alive = True
         if token:
             self.sock.sendall(("auth %s\n" % token).encode())
 
     def read(self, n: int) -> bytes:
         try:
-            return self.sock.recv(n)
+            d = self.sock.recv(n)
+            if d == b"":            # peer closed the connection (TCP FIN)
+                self.alive = False
+            return d
         except socket.timeout:
             return b""
         except OSError:
+            self.alive = False
             return b""
 
     def write(self, b: bytes) -> int:
@@ -103,6 +112,7 @@ class SerialReader:
         self.buf = bytearray()
         self.lock = threading.Lock()
         self.alive = True
+        self.dead = False            # transport closed/failed -> caller should reconnect
         self.t = threading.Thread(target=self._run, daemon=True)
         self.t.start()
 
@@ -111,11 +121,15 @@ class SerialReader:
             try:
                 d = self.ser.read(16384)
             except Exception:
+                self.dead = True
                 break
             if d:
                 with self.lock:
                     self.buf += d
             else:
+                if getattr(self.ser, "alive", True) is False:
+                    self.dead = True
+                    break
                 time.sleep(0.001)
 
     def read_line(self, deadline: float):
@@ -289,7 +303,7 @@ def run_session(reader, rate, args) -> None:
     """Consume one @@WAVSTART..@@WAVEND session, streaming chunks into a Session.
     Finalises on @@WAVEND, or if the chunk stream stalls (a dropped @@WAVEND) so a
     long meeting can never hang waiting on a stop marker that never arrives."""
-    sess = Session(rate, HERE, args.transcribe, args.note, args.whisper, args.window)
+    sess = Session(rate, session_outdir(args), args.transcribe, args.note, args.whisper, args.window)
     got = 0
     last_chunk = time.time()
     while True:
@@ -321,7 +335,10 @@ def run_session(reader, rate, args) -> None:
 def do_listen(reader, args) -> int:
     print("listening - tap the device to start, speak, tap again to stop (Ctrl-C to quit)")
     while True:
-        line = reader.read_line(time.time() + 3600)
+        if reader.dead:                      # transport dropped -> let the caller reconnect
+            print("connection lost")
+            return 0
+        line = reader.read_line(time.time() + 2.0)
         if line is None:
             continue
         if line.startswith("@@WAVSTART"):
@@ -358,6 +375,50 @@ def do_rec(reader, ser, args) -> int:
     return 2
 
 
+def open_transport(args):
+    """Open the serial or WiFi transport (raises on unreachable)."""
+    if args.wifi:
+        print("connecting to %s:%d over WiFi..." % (args.host, args.tcp_port))
+        return SocketTransport(args.host, args.tcp_port, args.token)
+    return open_port(args.port)
+
+
+def session_outdir(args) -> str:
+    """Where a finished session is written. With --sessions-dir each recording
+    gets its own timestamped folder, so daily meetings never overwrite."""
+    if getattr(args, "sessions_dir", None):
+        d = os.path.join(args.sessions_dir, time.strftime("%Y%m%d-%H%M%S"))
+        os.makedirs(d, exist_ok=True)
+        return d
+    return HERE
+
+
+def run_forever(args) -> int:
+    """Daily-service mode: stay up and reconnect across device reboots, WiFi
+    drops, and PC sleep. The Whisper model (preloaded in main) persists across
+    reconnects, so only the socket is re-established."""
+    backoff = 2
+    while True:
+        try:
+            ser = open_transport(args)
+        except Exception as e:  # noqa: BLE001
+            print("device not reachable (%s); retrying in %ds" % (e, backoff))
+            time.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+            continue
+        backoff = 2
+        print("connected; listening")
+        reader = SerialReader(ser)
+        try:
+            do_listen(reader, args)
+        except Exception as e:  # noqa: BLE001
+            print("listener error: %s" % e)
+        finally:
+            reader.stop()
+            ser.close()
+        time.sleep(2)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Atom companion host listener / capture")
     ap.add_argument("--port", default="COM3")
@@ -372,7 +433,19 @@ def main() -> int:
     ap.add_argument("--host", default="atom.local", help="device host for --wifi (default atom.local)")
     ap.add_argument("--tcp-port", type=int, default=3333, help="device TCP port for --wifi")
     ap.add_argument("--token", default=None, help="auth token, if the device's ATOM_TOKEN is set")
+    ap.add_argument("--reconnect", action="store_true",
+                    help="stay up and reconnect on drop/reboot/sleep (daily-service mode)")
+    ap.add_argument("--sessions-dir", default=None,
+                    help="save each recording to <dir>/<timestamp>/ instead of overwriting session.*")
+    ap.add_argument("--log", default=None,
+                    help="append all output to this UTF-8 log file (for the daily service)")
     args = ap.parse_args()
+
+    if args.log:
+        lf = open(args.log, "a", encoding="utf-8", buffering=1)  # line-buffered; shared-read on Windows
+        sys.stdout = lf
+        sys.stderr = lf
+        print("[%s] --- atom listener starting ---" % time.strftime("%Y-%m-%d %H:%M:%S"))
 
     if args.transcribe:
         global _MODEL
@@ -380,17 +453,17 @@ def main() -> int:
         print("preloading Whisper (%s)..." % (args.whisper or "base.en"))
         _MODEL = WhisperModel(args.whisper or "base.en", device="cpu", compute_type="int8")
 
-    if args.wifi:
-        print("connecting to %s:%d over WiFi..." % (args.host, args.tcp_port))
-        try:
-            ser = SocketTransport(args.host, args.tcp_port, args.token)
-        except OSError as e:
-            print("ERROR: could not connect to %s:%d (%s)" % (args.host, args.tcp_port, e), file=sys.stderr)
-            print("       check the device booted onto WiFi (its USB log prints the IP),", file=sys.stderr)
+    if args.reconnect:
+        return run_forever(args)
+
+    try:
+        ser = open_transport(args)
+    except OSError as e:
+        print("ERROR: could not open transport (%s)" % e, file=sys.stderr)
+        if args.wifi:
+            print("       check the device is on WiFi (its USB log prints the IP),", file=sys.stderr)
             print("       or pass --host <device-ip> if atom.local does not resolve.", file=sys.stderr)
-            return 2
-    else:
-        ser = open_port(args.port)
+        return 2
     reader = SerialReader(ser)
     try:
         return do_listen(reader, args) if args.listen else do_rec(reader, ser, args)
