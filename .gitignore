@@ -22,3 +22,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Device WiFi credentials (WIFI-1): copy wifi_config.h.example -> wifi_config.h, fill in locally.
+firmware/device/src/wifi_config.h

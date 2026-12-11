@@ -13,8 +13,11 @@
 #include <math.h>
 #include <string.h>
 #include <Wire.h>
+#include <WiFi.h>
+#include <ESPmDNS.h>
 #include "ESP_I2S.h"
 #include "es8311.h"
+#include "wifi_config.h"   // WIFI_SSID / WIFI_PASS / ATOM_TOKEN (gitignored; see wifi_config.h.example)
 
 // ---- QSPI pins (Waveshare Mylibrary/pin_config.h) ----
 #define PIN_LCD_CS    12
@@ -441,6 +444,76 @@ static volatile bool faceDown = false;  // QMI8658: screen facing down -> DND
 static unsigned long recStopAt = 0;
 static uint8_t touchAddr = 0;
 
+// ---- protocol sink + WiFi transport (WIFI-1) ----
+// All @@ protocol output (audio chunks + events) goes to `out`: the USB serial
+// by default, or a connected WiFi TCP client. [atom] console logs always stay on
+// Serial, so the USB console keeps working alongside WiFi. With WIFI_SSID empty
+// the device never touches the radio and behaves exactly as the USB-only build.
+#define ATOM_TCP_PORT 3333
+static WiFiServer atomServer(ATOM_TCP_PORT);
+static WiFiClient netClient;
+static Stream* out = &Serial;
+static bool serverUp = false, netAuthed = false;
+
+// Non-blocking WiFi bring-up: never blocks the render loop. Starts the TCP
+// server + mDNS (atom.local) once connected, and retries if the link drops.
+static void wifiTick(unsigned long now) {
+  static unsigned long nextTry = 0;
+  static bool announced = false;
+  if (WIFI_SSID[0] == 0) return;                       // no creds -> USB only
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!serverUp) {
+      atomServer.begin(); atomServer.setNoDelay(true);
+      if (MDNS.begin("atom")) MDNS.addService("atom", "tcp", ATOM_TCP_PORT);
+      serverUp = true;
+    }
+    if (!announced) {
+      announced = true;
+      Serial.printf("[atom] wifi up: ip %s  tcp atom.local:%d\n",
+                    WiFi.localIP().toString().c_str(), ATOM_TCP_PORT);
+    }
+    return;
+  }
+  serverUp = false; announced = false;
+  if (now >= nextTry) {
+    nextTry = now + 8000;
+    WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASS);
+    Serial.printf("[atom] wifi connecting to %s...\n", WIFI_SSID);
+  }
+}
+
+// Accept one TCP client (only while idle, so the audio sink can't change
+// mid-stream), optionally require "auth <token>" first, then feed its lines to
+// the same command parser the USB console uses.
+static void pollNet() {
+  if (!serverUp) return;
+  if (!recording && !streaming) {
+    if (!netClient.connected()) {
+      WiFiClient c = atomServer.accept();
+      if (c) {
+        netClient = c; netClient.setNoDelay(true);
+        netAuthed = (ATOM_TOKEN[0] == 0);              // no token configured -> open
+        Serial.println("[atom] tcp client connected");
+      }
+    }
+    out = (netClient.connected() && netAuthed) ? (Stream*)&netClient : (Stream*)&Serial;
+  }
+  static char nb[48]; static uint8_t nl = 0;
+  while (netClient.connected() && netClient.available()) {
+    char ch = (char)netClient.read();
+    if (ch == '\r') continue;
+    if (ch != '\n') { if (nl < sizeof(nb) - 1) nb[nl++] = ch; else nl = 0; continue; }
+    nb[nl] = 0; nl = 0;
+    if (!netAuthed) {                                  // first line must be: auth <token>
+      if (!strncmp(nb, "auth ", 5) && ATOM_TOKEN[0] && !strcmp(nb + 5, ATOM_TOKEN)) {
+        netAuthed = true; out = (Stream*)&netClient; Serial.println("[atom] tcp authed");
+      } else { Serial.println("[atom] tcp auth rejected"); netClient.stop(); out = &Serial; }
+      continue;
+    }
+    handleSerialLine(nb);
+  }
+}
+
 static esp_err_t codecInit() {
   es8311_handle_t h = es8311_create(0, ES8311_ADDRESS_0);
   if (!h) return ESP_FAIL;
@@ -462,11 +535,11 @@ static void audioInit() {
 // Stream one audio chunk: "@@C <nbytes>\n" then raw mono int16 PCM. TX is
 // non-blocking (setTxTimeoutMs 0) so honour the short-write count and retry.
 static void streamChunk(const uint8_t *buf, size_t nbytes) {
-  Serial.printf("@@C %u\n", (unsigned)nbytes);
+  out->printf("@@C %u\n", (unsigned)nbytes);
   size_t off = 0; int stuck = 0;
   while (off < nbytes) {
     size_t c = (nbytes - off) < 4096 ? (nbytes - off) : 4096;
-    size_t w = Serial.write(buf + off, c);
+    size_t w = out->write(buf + off, c);
     if (w > 0) { off += w; stuck = 0; }
     else if (++stuck > 1000) break;  // ~2s with no reader -> drop (absorbs host hiccups)
     else delay(2);
@@ -490,9 +563,9 @@ static void captureTask(void *) {
       } else vTaskDelay(1);
     } else {
       if (streaming) {                 // just stopped: close the stream from THIS core so
-        Serial.flush();                // @@WAVEND can never interleave with an in-flight chunk
-        Serial.println("@@WAVEND");
-        Serial.flush();
+        out->flush();                  // @@WAVEND can never interleave with an in-flight chunk
+        out->println("@@WAVEND");
+        out->flush();
         streaming = false;
       }
       vTaskDelay(5);
@@ -504,7 +577,7 @@ static void startRec() {
   static int16_t tmp[256];
   for (int i = 0; i < 8 && i2s.available() > 0; i++) i2s.readBytes((char *)tmp, sizeof(tmp));
   micMuted = false; demoActive = false; setState(IDX_REC);
-  Serial.printf("@@WAVSTART %d\n", RATE); Serial.flush(); delay(30);   // let the header drain first
+  out->printf("@@WAVSTART %d\n", RATE); out->flush(); delay(30);     // let the header drain first
   recording = true;                                                     // captureTask (core 0) now owns the stream
 }
 static void stopRec() {
@@ -567,10 +640,10 @@ static const int G_MOVE_TAP = 28;     // px: stay within this for a tap / long-p
 static const int G_SWIPE    = 55;     // px: travel at least this for a swipe
 static const unsigned long G_LONG_MS = 650, G_DOUBLE_MS = 300;
 
-static void onGesture(const char *name) { if (!recording && !streaming) Serial.printf("@@GESTURE %s\n", name); }
+static void onGesture(const char *name) { if (!recording && !streaming) out->printf("@@GESTURE %s\n", name); }
 static void wakeIfDimmed() {
   if (!dimmed) return;
-  dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); if (!recording) Serial.println("@@STATE wake");
+  dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); if (!recording && !streaming) out->println("@@STATE wake");
 }
 static void ackBlink() { if (blinkStage == 0) { blinkStage = 1; blinkT0 = millis(); } }
 static void eyeGlance(int dx, int dy) { gazeTx = dx * 42; gazeTy = dy * 30; nextGazeAt = millis() + 750; ackBlink(); }
@@ -598,7 +671,7 @@ static void fireSwipe(int dx, int dy) {
   if (dx < 0)      { onGesture("swipe-left");  eyeGlance(-1, 0); }
   else if (dx > 0) { onGesture("swipe-right"); eyeGlance(1, 0); }
   else if (dy < 0) { onGesture("swipe-up");    eyeGlance(0, -1); }
-  else             { onGesture("swipe-down"); dimmed = true; gfx->setBrightness(18); if (!recording) Serial.println("@@STATE sleep"); }
+  else             { onGesture("swipe-down"); dimmed = true; gfx->setBrightness(18); if (!recording && !streaming) out->println("@@STATE sleep"); }
 }
 
 static void pollTouch() {
@@ -673,7 +746,7 @@ static void pollImu(unsigned long now) {
   float mag = sqrtf(ax * ax + ay * ay + az * az);
   float jerk = fabsf(mag - accPrevMag); accPrevMag = mag;
 
-  if (accDbg && now - lastAccPrint > 300) { lastAccPrint = now; Serial.printf("@@ACC %.2f %.2f %.2f\n", ax, ay, az); }
+  if (accDbg && now - lastAccPrint > 300) { lastAccPrint = now; out->printf("@@ACC %.2f %.2f %.2f\n", ax, ay, az); }
 
   // tilt-lean: rolling the device tips gravity onto the Y axis; ease the eyes across.
   // (At rest gravity sits on X, so leaning must track ay, not ax, or the eyes pin to one side.)
@@ -682,17 +755,17 @@ static void pollImu(unsigned long now) {
   tiltGy += (0.0f - tiltGy) * 0.15f;
 
   // shake -> dismiss
-  if (jerk > 0.5f && now > shakeCoolAt) { shakeCoolAt = now + 1000; shakeEnv = 1.0f; ackBlink(); Serial.println("@@GESTURE shake"); }
+  if (jerk > 0.5f && now > shakeCoolAt) { shakeCoolAt = now + 1000; shakeEnv = 1.0f; ackBlink(); out->println("@@GESTURE shake"); }
 
   // face-down -> DND / mute. Only re-evaluate when fairly still so a shake (which
   // swings az wildly) can't flap DND; hysteresis keeps it from chattering at the edge.
   if (jerk < 0.15f) {
-    if (!faceDown && az < -0.85f) { faceDown = true; Serial.println("@@IMU face-down"); Serial.println("[atom] DND: mic muted"); }
-    else if (faceDown && az > -0.55f) { faceDown = false; Serial.println("@@IMU face-up"); }
+    if (!faceDown && az < -0.85f) { faceDown = true; out->println("@@IMU face-down"); Serial.println("[atom] DND: mic muted"); }
+    else if (faceDown && az > -0.55f) { faceDown = false; out->println("@@IMU face-up"); }
   }
 
   // pick-up -> wake a dimmed screen
-  if (dimmed && jerk > 0.22f && now > pickupCoolAt) { pickupCoolAt = now + 1500; Serial.println("@@IMU pick-up"); wakeIfDimmed(); }
+  if (dimmed && jerk > 0.22f && now > pickupCoolAt) { pickupCoolAt = now + 1500; out->println("@@IMU pick-up"); wakeIfDimmed(); }
 }
 
 void setup() {
@@ -749,8 +822,11 @@ void loop() {
   float dt = (now - lastFrame) / 1000.0f; if (dt > 0.1f) dt = 0.1f; lastFrame = now;
 
   pollSerial();
+  pollNet();
+  wifiTick(now);
   pollTouch();
   if (!recording && !streaming) pollImu(now);
+  if ((recording || streaming) && out == (Stream*)&netClient && !netClient.connected()) stopRec();  // WiFi client dropped mid-record
   if (recording && recStopAt && now >= recStopAt) stopRec();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
   unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;

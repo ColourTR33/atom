@@ -1,0 +1,21 @@
+// Atom companion WiFi config (WIFI-1) -- TEMPLATE.
+//
+// Copy this file to  wifi_config.h  (same folder) and fill in your network.
+// wifi_config.h is gitignored so your credentials never reach git.
+//
+//   cp wifi_config.h.example wifi_config.h   (then edit, then: pio run -t upload)
+//
+// Notes:
+//  - The ESP32-S3 is 2.4 GHz WiFi ONLY; it will not see a 5 GHz SSID.
+//  - Leave WIFI_SSID empty ("") to keep the device USB-only (no WiFi at all).
+//  - ATOM_TOKEN is an optional shared secret. "" = no auth (trusted LAN only);
+//    anyone on your network could then connect and receive the mic stream.
+//    Set a token and pass it to the host (capture_serial.py --token ...) to lock it down.
+#ifndef WIFI_CONFIG_H
+#define WIFI_CONFIG_H
+
+#define WIFI_SSID  ""
+#define WIFI_PASS  ""
+#define ATOM_TOKEN ""
+
+#endif

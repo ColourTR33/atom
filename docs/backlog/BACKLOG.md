@@ -53,7 +53,7 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 
 | ID | Item | Status | Effort | Value | Notes |
 |----|------|--------|--------|-------|-------|
-| WIFI-1 | Wireless audio transport: device Wi-Fi + TCP server + mDNS `atom.local`, host swaps serial to socket | todo | M | High | Same `@@WAVSTART`/`@@C`/`@@WAVEND` framing. Creds via a gitignored `firmware/device/include/wifi_config.h` (committed `.example`). Untethered desk/meeting capture to the PC; the next step after STREAM-1. |
+| WIFI-1 | Wireless audio transport: device Wi-Fi + TCP server + mDNS `atom.local`, host swaps serial to socket | doing | M | High | Same `@@WAVSTART`/`@@C`/`@@WAVEND` framing over TCP; the `out` sink is USB serial or the connected client, so USB still works. Creds via a gitignored `firmware/device/src/wifi_config.h` (committed `.example`); optional `ATOM_TOKEN`. Code landed + USB-validated; pending first wireless test with real creds. |
 | BLE-1 | BLE bridge to iPhone: on-device Opus encode + BLE GATT audio stream + a native iOS (Core Bluetooth) app; phone pushes Nudges back to the face | needs-decision | XL | Med | The pocket/wearable path. ESP32-S3 is BLE-only (no BT Classic; iPhone needs BLE or MFi regardless); raw PCM will not fit BLE, so Opus (~16-32 kbps) is required. Aligns with the spec's BLE bridge (SPIKE-C, SLICE-7/12). Largest cost is the new iOS app. |
 
 ## Remaining — product build (best value-to-effort first)

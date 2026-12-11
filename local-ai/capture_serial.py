@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -55,6 +56,42 @@ def open_port(port: str):
     time.sleep(0.3)
     ser.reset_input_buffer()
     return ser
+
+
+class SocketTransport:
+    """A minimal pyserial-lookalike over a TCP socket, so SerialReader and the
+    command path work unchanged over WiFi - the device sends the identical
+    @@WAVSTART / @@C / @@WAVEND framing whether on USB or TCP."""
+
+    def __init__(self, host: str, port: int, token: str | None = None):
+        self.sock = socket.create_connection((host, port), timeout=6)
+        self.sock.settimeout(0.2)
+        if token:
+            self.sock.sendall(("auth %s\n" % token).encode())
+
+    def read(self, n: int) -> bytes:
+        try:
+            return self.sock.recv(n)
+        except socket.timeout:
+            return b""
+        except OSError:
+            return b""
+
+    def write(self, b: bytes) -> int:
+        self.sock.sendall(b)
+        return len(b)
+
+    def flush(self) -> None:
+        pass
+
+    def reset_input_buffer(self) -> None:
+        pass
+
+    def close(self) -> None:
+        try:
+            self.sock.close()
+        except OSError:
+            pass
 
 
 class SerialReader:
@@ -331,6 +368,10 @@ def main() -> int:
     ap.add_argument("--note", action="store_true", help="also generate the Meeting_Note at the end")
     ap.add_argument("--whisper", default=None, help="Whisper model (default base.en)")
     ap.add_argument("--window", type=float, default=60.0, help="transcription window seconds")
+    ap.add_argument("--wifi", action="store_true", help="connect over WiFi/TCP instead of USB serial")
+    ap.add_argument("--host", default="atom.local", help="device host for --wifi (default atom.local)")
+    ap.add_argument("--tcp-port", type=int, default=3333, help="device TCP port for --wifi")
+    ap.add_argument("--token", default=None, help="auth token, if the device's ATOM_TOKEN is set")
     args = ap.parse_args()
 
     if args.transcribe:
@@ -339,7 +380,17 @@ def main() -> int:
         print("preloading Whisper (%s)..." % (args.whisper or "base.en"))
         _MODEL = WhisperModel(args.whisper or "base.en", device="cpu", compute_type="int8")
 
-    ser = open_port(args.port)
+    if args.wifi:
+        print("connecting to %s:%d over WiFi..." % (args.host, args.tcp_port))
+        try:
+            ser = SocketTransport(args.host, args.tcp_port, args.token)
+        except OSError as e:
+            print("ERROR: could not connect to %s:%d (%s)" % (args.host, args.tcp_port, e), file=sys.stderr)
+            print("       check the device booted onto WiFi (its USB log prints the IP),", file=sys.stderr)
+            print("       or pass --host <device-ip> if atom.local does not resolve.", file=sys.stderr)
+            return 2
+    else:
+        ser = open_port(args.port)
     reader = SerialReader(ser)
     try:
         return do_listen(reader, args) if args.listen else do_rec(reader, ser, args)

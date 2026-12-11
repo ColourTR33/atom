@@ -64,20 +64,55 @@ idle, thinking, nudge, recording, working, quiet, error, offline (the serial tok
 
 The onboard ES8311 microphone (I2S) and CST816 touchscreen are folded into the
 face image. A single tap toggles recording: the face shows the concentrating
-recording look while capturing, and on stop the mono 16 kHz PCM streams to the
-host (@@WAV16 header, int16 payload, @@END). Capture runs on the second core so
-it never stalls the render. Touch is reset at boot via the XCA9554 expander
-(0x20); the boot I2C scan logs the bus.
+recording look while capturing, and the mono 16 kHz PCM streams continuously to
+the host as it records: `@@WAVSTART <rate>`, then repeated `@@C <nbytes>` + raw
+int16 PCM, then `@@WAVEND`. Meeting length is bounded by host disk, not device
+RAM. Capture runs on the second core so it never stalls the render, and the
+stop marker is emitted from that same core so it can never interleave with a
+chunk. Touch is reset at boot via the XCA9554 expander (0x20); the boot I2C scan
+logs the bus.
 
 Serial: `rec` toggles recording; `rec <seconds>` does a timed capture (for host
 testing). On the host:
 
 ```
 cd ../../local-ai
-python capture_serial.py --port COM3 --seconds 6 --out meeting.wav   # host-timed
-python capture_serial.py --listen                                     # tap-driven
-python pipeline.py meeting.wav                                         # -> Meeting_Note
+python capture_serial.py --seconds 6 --transcribe       # host-timed, live transcript
+python capture_serial.py --listen --transcribe          # tap-driven: tap, speak, tap
+python capture_serial.py --listen --transcribe --note   # also writes the Meeting_Note
 ```
 
 Verified on hardware. I2C bus: 0x15 CST816 touch, 0x18 ES8311 codec, 0x20
 XCA9554 expander, 0x34 AXP2101 PMIC, 0x51 PCF85063 RTC, 0x6B QMI8658 IMU.
+
+## WiFi transport (WIFI-1)
+
+The same audio/event protocol runs over WiFi, so the host can capture
+untethered. The ESP32-S3 is **2.4 GHz only** (it will not see a 5 GHz SSID).
+
+1. Copy the template and fill in your network. The real file is gitignored, so
+   credentials never reach git:
+
+   ```
+   cp src/wifi_config.h.example src/wifi_config.h    # then edit WIFI_SSID / WIFI_PASS
+   pio run -t upload
+   ```
+
+2. On boot the USB log prints the device IP and `tcp atom.local:3333`. The
+   device advertises mDNS as `atom.local` and keeps the USB link working at the
+   same time (whichever host connects first owns the stream).
+
+3. Point the host at it (identical framing, just a socket instead of serial):
+
+   ```
+   cd ../../local-ai
+   python capture_serial.py --wifi --listen --transcribe             # via atom.local:3333
+   python capture_serial.py --wifi --host 192.168.1.42 --seconds 30 --transcribe
+   ```
+
+   Pass `--host <ip>` if `atom.local` does not resolve on your network.
+
+**Security:** the TCP server is unauthenticated by default - anyone on the LAN
+can connect and receive the mic stream or send `rec`. On a shared network, set
+`ATOM_TOKEN` in `wifi_config.h` and pass the same value to the host with
+`--token <secret>`. Leaving `WIFI_SSID` empty keeps the device USB-only.
