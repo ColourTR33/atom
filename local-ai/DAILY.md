@@ -58,8 +58,8 @@ daily 09:00      | Stand-up prep          every day
 weekly Mon 10:00 | Weekly review          every Monday (Mon/Tue/.../Sun)
 ```
 
-When one comes due, the companion face shows the amber nudge look and a toast
-pops with the text (the device is the cue; the toast carries the words). On the
+When one comes due, the companion face shows the amber nudge look, plays a soft
+knock on its speaker, and a toast pops with the text. On the
 device: **long-press to acknowledge**, **swipe up to snooze** (10 min). Tap is
 left for recording. Edits are picked up live (no restart). A reminder never
 interrupts a meeting in progress — it surfaces once the meeting ends — and only

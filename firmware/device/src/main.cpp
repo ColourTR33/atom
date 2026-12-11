@@ -378,6 +378,8 @@ static void updateAuto(unsigned long now) {
   else { setState(IDX_IDLE); nextAutoAt = now + rnd(2600, 5200); }
 }
 
+static volatile bool knockReq = false;   // 'knock' command -> played by captureTask (core 0)
+
 // ---- serial Face_State control (FACE-1): drive the face from the host ----
 // Line protocol at 115200 baud: "state <name>" (or a bare "<name>") sets the
 // Face_State; "demo on|off" toggles the idle auto-cycle; "list" prints the
@@ -418,6 +420,7 @@ static void handleSerialLine(char *line) {
   if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
   if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
   if (!strcmp(line, "acc")) { accDbg = !accDbg; Serial.printf("[atom] acc stream %s\n", accDbg ? "on" : "off"); return; }
+  if (!strcmp(line, "knock")) { knockReq = true; Serial.println("[atom] knock"); return; }   // nudge knock
   if (!strncmp(line, "rec", 3)) { const char *a = line + 3; while (*a == 0x20) a++; recCmd(*a ? atoi(a) : 0); return; }
   const char *arg = line;
   if (!strncmp(line, "state ", 6)) { arg = line + 6; while (*arg == ' ') arg++; }
@@ -453,6 +456,7 @@ static void pollSerial() {
 #define MIC_GAIN   3
 
 static I2SClass i2s;
+static es8311_handle_t g_codec = nullptr;   // kept so playback can set output volume
 static volatile bool recording = false;
 static volatile bool streaming = false;
 static volatile bool micMuted = false;
@@ -555,6 +559,7 @@ static esp_err_t codecInit() {
   es8311_sample_frequency_config(h, RATE * 256, RATE);
   es8311_microphone_config(h, false);
   es8311_microphone_gain_set(h, (es8311_mic_gain_t)MIC_GAIN);
+  g_codec = h;
   return ESP_OK;
 }
 static void audioInit() {
@@ -565,6 +570,59 @@ static void audioInit() {
   if (codecInit() != ESP_OK) Serial.println("[atom] ES8311 init FAILED");
   else Serial.println("[atom] audio (ES8311 mic) ready");
 }
+// ---- nudge knock: three soft taps on the speaker (ES8311 DAC via I2S TX) ----
+// A "knock on a window": three short damped tones with a tiny noise transient on
+// the attack. Baked once at boot into a stereo buffer and replayed on demand.
+#define KNOCK_FRAMES 8640            // ~0.54s: 60 ms lead-in + 3 taps, 160 ms apart
+static int16_t *knockBuf = nullptr;  // interleaved stereo (L=R), KNOCK_FRAMES*2 samples
+static void buildKnock() {
+  knockBuf = (int16_t *)ps_malloc((size_t)KNOCK_FRAMES * 2 * sizeof(int16_t));
+  if (!knockBuf) { Serial.println("[atom] knock buffer alloc failed"); return; }
+  const float sr = RATE;
+  const int lead = (int)(0.060f * sr);                  // silence so the amp/I2S settle before tap 1
+  const int period = (int)(0.160f * sr), dur = (int)(0.050f * sr), atk = (int)(0.0025f * sr);
+  for (int i = 0; i < KNOCK_FRAMES; i++) {
+    float s = 0.0f;
+    if (i >= lead) {
+      int j = i - lead, k = j / period, t = j - k * period;
+      if (k < 3 && t < dur) {
+        float tt = t / sr;
+        float env = expf(-tt / 0.014f);                 // ~14 ms decay: a dry "tok"
+        float body = 0.80f * sinf(2.0f * (float)PI * 300.0f * tt)      // low body
+                   + 0.45f * sinf(2.0f * (float)PI * 620.0f * tt)      // mid
+                   + 0.20f * sinf(2.0f * (float)PI * 1150.0f * tt);    // a little glassy edge
+        float click = (t < atk) ? ((float)random(-1000, 1000) / 1000.0f) : 0.0f;  // brief attack only
+        s = env * (body + 0.6f * click);
+        if (s > 1.0f) s = 1.0f; else if (s < -1.0f) s = -1.0f;
+      }
+    }
+    int16_t v = (int16_t)(s * 18000.0f);
+    knockBuf[2 * i] = v; knockBuf[2 * i + 1] = v;
+  }
+  Serial.println("[atom] knock ready");
+}
+// Plays on core 0 (captureTask) only when not recording, so the mic path and the
+// render loop are never disturbed. Enables the PA just for the sound.
+static void playKnock() {
+  if (!knockBuf || !g_codec) return;
+  int vset;
+  es8311_voice_volume_set(g_codec, 90, &vset);
+  es8311_voice_mute(g_codec, false);
+  digitalWrite(PA_PIN, HIGH);        // enable the speaker amplifier
+  delay(2);
+  size_t total = (size_t)KNOCK_FRAMES * 2 * sizeof(int16_t), off = 0;
+  int stuck = 0;
+  while (off < total) {               // feed the ENTIRE buffer to the I2S DMA (write() is partial)
+    size_t w = i2s.write((uint8_t *)knockBuf + off, total - off);
+    if (w > 0) { off += w; stuck = 0; }
+    else if (++stuck > 500) break;
+    else delay(2);
+  }
+  delay((KNOCK_FRAMES * 1000) / RATE + 60);   // let the DMA drain fully before the amp cuts
+  digitalWrite(PA_PIN, LOW);         // amp off again (no idle hiss)
+  es8311_voice_mute(g_codec, true);
+}
+
 // Stream one audio chunk: "@@C <nbytes>\n" then raw mono int16 PCM. TX is
 // non-blocking (setTxTimeoutMs 0) so honour the short-write count and retry.
 static void streamChunk(const uint8_t *buf, size_t nbytes) {
@@ -601,6 +659,7 @@ static void captureTask(void *) {
         out->flush();
         streaming = false;
       }
+      if (knockReq) { knockReq = false; playKnock(); }
       vTaskDelay(5);
     }
   }
@@ -839,6 +898,7 @@ void setup() {
   nextAutoAt  = now + 2500;
   lastFrame = fpsT0 = now;
   audioInit();
+  buildKnock();
   i2cScan();
   touchProbe();
   touchInit();

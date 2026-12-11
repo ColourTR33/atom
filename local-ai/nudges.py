@@ -157,6 +157,7 @@ class NudgeManager:
                 r.mark_fired(now)
                 self.active = r
                 self.send_cmd("state nudge")
+                self.send_cmd("knock")        # soft triple tap on the device speaker
                 self.log("NUDGE: " + r.text)
                 if self.toast:
                     _toast("Atom reminder", r.text)
