@@ -399,6 +399,11 @@ static void handleSerialLine(char *line) {
   if (*line == 0) return;
   if (!strcmp(line, "list")) { printStates(); return; }
   if (!strcmp(line, "ping")) { Serial.printf("[atom] pong %s\n", EXPR[curState].name); return; }
+  if (!strcmp(line, "ip")) {
+    if (WiFi.status() == WL_CONNECTED) Serial.printf("[atom] ip %s  tcp :3333  (atom.local)\n", WiFi.localIP().toString().c_str());
+    else Serial.println("[atom] wifi: not connected (USB only)");
+    return;
+  }
   if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
   if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
   if (!strcmp(line, "acc")) { accDbg = !accDbg; Serial.printf("[atom] acc stream %s\n", accDbg ? "on" : "off"); return; }
@@ -813,7 +818,7 @@ void setup() {
   xTaskCreatePinnedToCore(captureTask, "cap", 4096, nullptr, 1, nullptr, 0);
   Serial.println("[atom] setup done");
   printStates();
-  Serial.println("[atom] control: 'state <name>' | 'demo on|off' | 'list' | 'ping'");
+  Serial.println("[atom] control: 'state <name>' | 'demo on|off' | 'list' | 'ping' | 'ip' | 'rec [n]'");
 }
 
 void loop() {
