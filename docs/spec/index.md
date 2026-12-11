@@ -28,54 +28,54 @@ or open a fragment file directly.
 | `companion` | R19 R22 R23 R24 | components-and-interfaces |
 | `workspace` | R21 | components-and-interfaces |
 
-## requirements.md  (217,718 bytes)
+## requirements.md  (218,813 bytes)
 
 | Fragment | Lines | Bytes | Title |
 |----------|-------|-------|-------|
-| `frontmatter` | 1-93 | 16,146 | Front matter (Introduction, Glossary) |
-| `R1` | 94-120 | 5,452 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
-| `R2` | 121-140 | 4,909 | Requirement 2: Google Account Authorization and Granular Scope Control |
-| `R3` | 141-182 | 9,599 | Requirement 3: Hardware-Backed and Zero-Knowledge Cryptographic Security |
-| `R4` | 183-228 | 12,460 | Requirement 4: Autonomous UI Navigation Agent (UI_Navigator) |
-| `R5` | 229-257 | 6,403 | Requirement 5: Dual-Mode Meeting Capture and Transcription |
-| `R6` | 258-283 | 7,188 | Requirement 6: Structured Meeting Notes and Action Items |
-| `R7` | 284-308 | 6,598 | Requirement 7: Schedule-Aware Timesheet Drafting and Submission |
-| `R8` | 309-325 | 4,816 | Requirement 8: Context-Rich Calendar Reminders |
-| `R9` | 326-347 | 5,746 | Requirement 9: Expense Capture, Report Grouping, and UI Submission |
-| `R10` | 348-367 | 8,212 | Requirement 10: Working-Hours Email and Chat Triage Nudges |
-| `R11` | 368-392 | 6,450 | Requirement 11: Context-Grounded Draft Response Composition |
-| `R12` | 393-420 | 8,325 | Requirement 12: Unified Review Queue, Approval Gate, and Audit Log |
-| `R13` | 421-441 | 3,427 | Requirement 13: Smart Notification Delivery, Throttling, and Quiet Hours |
-| `R14` | 442-463 | 6,509 | Requirement 14: Cross-Device Synchronization |
-| `R15` | 464-484 | 7,318 | Requirement 15: Offline Resilience |
-| `R16` | 485-507 | 8,234 | Requirement 16: Privacy, Retention, Zero-Training AI, and Deletion |
-| `R17` | 508-526 | 3,445 | Requirement 17: Atom Visual Identity |
-| `R18` | 527-545 | 6,135 | Requirement 18: Accessibility |
-| `R19` | 546-585 | 12,869 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
-| `R20` | 586-602 | 3,386 | Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping |
-| `R21` | 603-649 | 10,054 | Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local) |
-| `R22` | 650-676 | 9,424 | Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response |
-| `R23` | 677-694 | 4,125 | Requirement 23: Companion Firmware, Health, and Offline Behaviour |
-| `R24` | 695-721 | 5,963 | Requirement 24: Companion Display States and Status Indication |
-| `story-map` | 722-1009 | 15,014 | Capability Story Map |
-| `assumptions` | 1010-1096 | 19,511 | Assumptions and Open Questions |
+| `frontmatter` | 1-93 | 16,239 | Front matter (Introduction, Glossary) |
+| `R1` | 94-120 | 5,479 | Requirement 1: Cross-Platform Client and ESP32 Companion Installation and Update |
+| `R2` | 121-140 | 4,929 | Requirement 2: Google Account Authorization and Granular Scope Control |
+| `R3` | 141-182 | 9,641 | Requirement 3: Hardware-Backed and Zero-Knowledge Cryptographic Security |
+| `R4` | 183-228 | 12,506 | Requirement 4: Autonomous UI Navigation Agent (UI_Navigator) |
+| `R5` | 229-257 | 6,432 | Requirement 5: Dual-Mode Meeting Capture and Transcription |
+| `R6` | 258-283 | 7,214 | Requirement 6: Structured Meeting Notes and Action Items |
+| `R7` | 284-308 | 6,623 | Requirement 7: Schedule-Aware Timesheet Drafting and Submission |
+| `R8` | 309-325 | 4,833 | Requirement 8: Context-Rich Calendar Reminders |
+| `R9` | 326-347 | 5,768 | Requirement 9: Expense Capture, Report Grouping, and UI Submission |
+| `R10` | 348-367 | 8,232 | Requirement 10: Working-Hours Email and Chat Triage Nudges |
+| `R11` | 368-392 | 6,475 | Requirement 11: Context-Grounded Draft Response Composition |
+| `R12` | 393-420 | 8,353 | Requirement 12: Unified Review Queue, Approval Gate, and Audit Log |
+| `R13` | 421-441 | 3,448 | Requirement 13: Smart Notification Delivery, Throttling, and Quiet Hours |
+| `R14` | 442-463 | 6,531 | Requirement 14: Cross-Device Synchronization |
+| `R15` | 464-484 | 7,339 | Requirement 15: Offline Resilience |
+| `R16` | 485-507 | 8,257 | Requirement 16: Privacy, Retention, Zero-Training AI, and Deletion |
+| `R17` | 508-526 | 3,464 | Requirement 17: Atom Visual Identity |
+| `R18` | 527-545 | 6,154 | Requirement 18: Accessibility |
+| `R19` | 546-585 | 12,909 | Requirement 19: ESP32-S3 Physical Companion Duties (Atom_Companion) |
+| `R20` | 586-602 | 3,403 | Requirement 20: Working Schedule, Resource Bookings, and Adaptive Project Mapping |
+| `R21` | 603-649 | 10,101 | Requirement 21: Local Kiro Workspace Provisioning and Artifact Materialization (.kiro/.local) |
+| `R22` | 650-676 | 9,451 | Requirement 22: Companion Pairing, Credential Lifecycle, and Loss Response |
+| `R23` | 677-694 | 4,143 | Requirement 23: Companion Firmware, Health, and Offline Behaviour |
+| `R24` | 695-721 | 5,990 | Requirement 24: Companion Display States and Status Indication |
+| `story-map` | 722-1009 | 15,302 | Capability Story Map |
+| `assumptions` | 1010-1096 | 19,597 | Assumptions and Open Questions |
 
-## design.md  (89,798 bytes)
+## design.md  (91,833 bytes)
 
 | Fragment | Lines | Bytes | Title |
 |----------|-------|-------|-------|
-| `title` | 1-2 | 19 | Title |
-| `overview` | 3-22 | 3,257 | Overview |
-| `key-technology-decisions` | 23-81 | 9,622 | Key Technology Decisions |
-| `architecture` | 82-223 | 6,499 | Architecture |
-| `components-and-interfaces` | 224-360 | 13,020 | Components and Interfaces |
-| `data-models` | 361-498 | 7,978 | Data Models |
-| `key-algorithms-shared-core` | 499-695 | 9,364 | Key Algorithms (shared core) |
-| `security-architecture` | 696-759 | 5,818 | Security Architecture |
-| `synchronization-and-offline` | 760-786 | 2,762 | Synchronization and Offline |
-| `correctness-properties` | 787-936 | 10,988 | Correctness Properties |
-| `error-handling` | 937-964 | 4,242 | Error Handling |
-| `testing-strategy` | 965-992 | 3,399 | Testing Strategy |
-| `build-plan` | 993-1031 | 5,812 | Build Plan |
-| `decision-log` | 1032-1037 | 1,720 | Decision Log |
-| `open-issues-and-requirement-conflicts` | 1038-1059 | 5,298 | Open Issues and Requirement Conflicts |
+| `title` | 1-2 | 21 | Title |
+| `overview` | 3-22 | 3,277 | Overview |
+| `key-technology-decisions` | 23-81 | 9,681 | Key Technology Decisions |
+| `architecture` | 82-223 | 6,641 | Architecture |
+| `components-and-interfaces` | 224-364 | 14,134 | Components and Interfaces |
+| `data-models` | 365-502 | 8,116 | Data Models |
+| `key-algorithms-shared-core` | 503-699 | 9,561 | Key Algorithms (shared core) |
+| `security-architecture` | 700-763 | 5,882 | Security Architecture |
+| `synchronization-and-offline` | 764-790 | 2,789 | Synchronization and Offline |
+| `correctness-properties` | 791-940 | 11,138 | Correctness Properties |
+| `error-handling` | 941-968 | 4,270 | Error Handling |
+| `testing-strategy` | 969-996 | 3,427 | Testing Strategy |
+| `build-plan` | 997-1035 | 5,851 | Build Plan |
+| `decision-log` | 1036-1041 | 1,726 | Decision Log |
+| `open-issues-and-requirement-conflicts` | 1042-1063 | 5,319 | Open Issues and Requirement Conflicts |

@@ -205,13 +205,16 @@ static const int N_EXPR = sizeof(EXPR) / sizeof(EXPR[0]);
 static int   curState = IDX_IDLE;
 static float aOpen = 0.92f, aTiltL = -8, aTiltR = 8, aGx = 0, aGy = 0;
 static float tiltGx = 0, tiltGy = 0;   // IMU tilt-lean eye offset
+static float faceOX = 0, faceOY = 0;   // idle corner-peek layout offset (eased; see updateAnim/renderFrame)
 static float aGlow = 0.12f, aTint = 0, aR = 138, aG = 144, aB = 160;
 static uint8_t curShape = SH_PILL; static bool curPulse = false;
 static float blinkF = 1.0f, gazeTx = 0, gazeTy = 0, shakeEnv = 0;
 // last baked params (to decide when a rebake is needed)
 static float bR = -1, bG = 0, bB = 0, bTint = -1, bGlow = -1;
+static float bOX = 1e9f, bOY = 1e9f;        // last-baked layout offset (sentinel forces first bake)
 static bool fullDirty = true;               // whole frame changed this frame?
-static const int EYB0 = 100, EYB1 = 276;    // eye band rows (only these move frame-to-frame)
+static const int EYB0 = 100, EYB1 = 276;    // base eye band rows (only these move frame-to-frame)
+static int curEyb0 = EYB0, curEyb1 = EYB1;  // active eye band, shifted by the layout offset
 
 static void approach(float &v, float t, float k) { v += (t - v) * k; }
 static void setState(int s) {
@@ -231,6 +234,12 @@ static void updateAnim(float dt) {
   approach(aGlow, e.glowA, k); approach(aTint, e.tintA, k);
   approach(aR, e.cr, k); approach(aG, e.cg, k); approach(aB, e.cb, k);
   if (shakeEnv > 0) { shakeEnv -= dt * 1.6f; if (shakeEnv < 0) shakeEnv = 0; }
+  // Idle "corner-peek": the face rests tucked into the lower-left, partly off
+  // screen (mirrors companion.html); any active state slides it back to centre.
+  float tOX = (curState == IDX_IDLE) ? -110.0f : 0.0f;
+  float tOY = (curState == IDX_IDLE) ?  148.0f : 0.0f;
+  approach(faceOX, tOX, clamp01(dt * 7.0f));
+  approach(faceOY, tOY, clamp01(dt * 7.0f));
 }
 
 // bake bg + aura + face into bgCache using the current colour and given glow
@@ -249,29 +258,30 @@ static void bakeScene(float glow) {
   }
   int intenI = (int)(glow * 256.0f); if (intenI < 0) intenI = 0; if (intenI > 256) intenI = 256;
   int aw = (int)(intenI * 205 / 256);   // peak aura alpha scale
+  int odx = (int)lroundf(faceOX), ody = (int)lroundf(faceOY);   // layout offset (idle corner-peek)
   for (int py = 0; py < ABS_; py++) {
-    int sy = AY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
+    int sy = AY0 + py + ody; if ((unsigned)sy >= (unsigned)H) continue;
     const uint8_t *row = &auraA[py * ABS_];
     for (int px = 0; px < ABS_; px++) {
       int a = row[px]; if (!a) continue;
-      addPx(AX0 + px, sy, ir, ig, ib, (a * aw) >> 8);
+      addPx(AX0 + px + odx, sy, ir, ig, ib, (a * aw) >> 8);
     }
   }
   for (int py = 0; py < FBH; py++) {               // white 3D face; all colour is the aura behind it
-    int sy = FY0 + py; if ((unsigned)sy >= (unsigned)H) continue;
+    int sy = FY0 + py + ody; if ((unsigned)sy >= (unsigned)H) continue;
     const uint8_t *cr = &faceCov[py * FBW];
     const uint16_t *cb = &faceBase[py * FBW];
     uint16_t *drow = &dst[sy * W];
     for (int px = 0; px < FBW; px++) {
       int cov = cr[px]; if (!cov) continue;
-      int sx = FX0 + px; if ((unsigned)sx >= (unsigned)W) continue;
+      int sx = FX0 + px + odx; if ((unsigned)sx >= (unsigned)W) continue;
       if (cov >= 255) { drow[sx] = cb[px]; continue; }   // opaque interior: straight copy
       uint16_t base = cb[px];
       int br = ((base >> 11) & 0x1F) << 3, bg = ((base >> 5) & 0x3F) << 2, bb = (base & 0x1F) << 3;
       blendPx(sx, sy, br, bg, bb, cov);
     }
   }
-  bR = aR; bG = aG; bB = aB; bTint = aTint; bGlow = glow;
+  bR = aR; bG = aG; bB = aB; bTint = aTint; bGlow = glow; bOX = faceOX; bOY = faceOY;
 }
 
 static void renderFrame() {
@@ -282,20 +292,26 @@ static void renderFrame() {
   float delta = fabsf(aR - bR) + fabsf(aG - bG) + fabsf(aB - bB)
               + fabsf(aTint - bTint) * 300.0f + fabsf(glow - bGlow) * 300.0f;
   if (delta > 1.5f) rebake = true;
+  if ((int)lroundf(faceOX) != (int)lroundf(bOX) ||
+      (int)lroundf(faceOY) != (int)lroundf(bOY)) rebake = true;   // layout moved -> re-bake
+  // the eye band follows the layout offset so the fast path still covers the eyes
+  int ody = (int)lroundf(faceOY);
+  curEyb0 = EYB0 + ody; if (curEyb0 < 0) curEyb0 = 0; if (curEyb0 > H) curEyb0 = H;
+  curEyb1 = EYB1 + ody; if (curEyb1 < 0) curEyb1 = 0; if (curEyb1 > H) curEyb1 = H;
   if (rebake) {
     bakeScene(glow);
     memcpy(fb, bgCache, (size_t)W * H * 2);
     fullDirty = true;
   } else {
     // only the eye band changes frame-to-frame; restore just that strip
-    memcpy(&fb[EYB0 * W], &bgCache[EYB0 * W], (size_t)(EYB1 - EYB0) * W * 2);
+    memcpy(&fb[curEyb0 * W], &bgCache[curEyb0 * W], (size_t)(curEyb1 - curEyb0) * W * 2);
     fullDirty = false;
   }
   dst = fb;
 
   float breathe = sinf(t * (2 * PI / 5.2f)) * 2.0f;             // subtle eye bob
   float shakeX = shakeEnv > 0 ? sinf(t * 40.0f) * 13.0f * shakeEnv : 0;
-  float ex = CXf + aGx + tiltGx + shakeX, ey = CYf + EYE_DY + aGy + tiltGy + breathe;
+  float ex = CXf + faceOX + aGx + tiltGx + shakeX, ey = CYf + faceOY + EYE_DY + aGy + tiltGy + breathe;
   if (curShape == SH_CLOSED) {
     drawEyePill(ex - EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
     drawEyePill(ex + EYE_DX, ey, EYE_HW, 4.0f, 4.0f, 0);
@@ -416,12 +432,8 @@ static void pollSerial() {
 #define PA_PIN     46
 #define RATE       16000
 #define MIC_GAIN   3
-#define REC_MAX_SEC 45
 
 static I2SClass i2s;
-static int16_t *recBuf = nullptr;
-static volatile size_t recN = 0;
-static size_t recCap = 0;
 static volatile bool recording = false;
 static volatile bool streaming = false;
 static volatile bool micMuted = false;
@@ -447,53 +459,57 @@ static void audioInit() {
   if (codecInit() != ESP_OK) Serial.println("[atom] ES8311 init FAILED");
   else Serial.println("[atom] audio (ES8311 mic) ready");
 }
+// Stream one audio chunk: "@@C <nbytes>\n" then raw mono int16 PCM. TX is
+// non-blocking (setTxTimeoutMs 0) so honour the short-write count and retry.
+static void streamChunk(const uint8_t *buf, size_t nbytes) {
+  Serial.printf("@@C %u\n", (unsigned)nbytes);
+  size_t off = 0; int stuck = 0;
+  while (off < nbytes) {
+    size_t c = (nbytes - off) < 4096 ? (nbytes - off) : 4096;
+    size_t w = Serial.write(buf + off, c);
+    if (w > 0) { off += w; stuck = 0; }
+    else if (++stuck > 1000) break;  // ~2s with no reader -> drop (absorbs host hiccups)
+    else delay(2);
+  }
+}
+// Continuous capture: read the mic and stream it in chunks while recording, so
+// meeting length is bounded only by the host disk, not device RAM.
 static void captureTask(void *) {
   static int16_t stereo[512];
+  static int16_t mono[256];
   for (;;) {
-    if (recording && recBuf && recN < recCap) {
+    if (recording) {
+      streaming = true;                 // we own the shared serial while this is set
       int avail = i2s.available();
       if (avail > 0) {
         int want = avail < (int)sizeof(stereo) ? avail : (int)sizeof(stereo);
         int got = i2s.readBytes((char *)stereo, want);
-        int fr = got / 4;
-        for (int i = 0; i < fr && recN < recCap; i++) recBuf[recN++] = micMuted ? 0 : stereo[i * 2];
+        int fr = got / 4; if (fr > 256) fr = 256;
+        for (int i = 0; i < fr; i++) mono[i] = micMuted ? 0 : stereo[i * 2];
+        if (fr > 0) streamChunk((const uint8_t *)mono, (size_t)fr * 2);
       } else vTaskDelay(1);
-    } else vTaskDelay(5);
+    } else { streaming = false; vTaskDelay(5); }   // released: stopRec may now write @@WAVEND
   }
 }
 static void startRec() {
-  if (recording || !recBuf) return;
+  if (recording) return;
   static int16_t tmp[256];
   for (int i = 0; i < 8 && i2s.available() > 0; i++) i2s.readBytes((char *)tmp, sizeof(tmp));
-  recN = 0; recording = true; micMuted = false; demoActive = false; setState(IDX_REC);
-  Serial.println("[atom] rec start");
-}
-static void streamRec() {
-  streaming = true;
-  size_t n = recN;
-  Serial.printf("@@WAV16 %d %u\n", RATE, (unsigned)n);
-  Serial.flush();
-  const uint8_t *q = (const uint8_t *)recBuf;
-  size_t total = n * sizeof(int16_t), off = 0; int stuck = 0;
-  while (off < total) {
-    size_t c = (total - off) < 4096 ? (total - off) : 4096;
-    size_t w = Serial.write(q + off, c);   // TX is non-blocking (setTxTimeoutMs 0); write what fits
-    if (w > 0) { off += w; stuck = 0; }
-    else if (++stuck > 500) break;         // ~1s with no host reading -> give up rather than hang
-    else delay(2);
-  }
-  Serial.flush();
-  Serial.println();
-  Serial.println("@@END");
-  streaming = false;
+  micMuted = false; demoActive = false; setState(IDX_REC);
+  Serial.printf("@@WAVSTART %d\n", RATE); Serial.flush(); delay(30);   // let the header drain first
+  recording = true;                                                     // captureTask (core 0) now owns the stream
 }
 static void stopRec() {
   if (!recording) return;
   recording = false; recStopAt = 0;
-  delay(10);
-  streamRec();
+  // Hand off the shared serial cleanly: wait for captureTask (core 0) to finish
+  // its in-flight chunk and release the stream before core 1 writes @@WAVEND.
+  // Otherwise the two cores' writes interleave and desync the host framing.
+  for (int i = 0; i < 2000 && streaming; i++) delay(1);
+  Serial.flush();
+  Serial.println("@@WAVEND");
+  Serial.flush();
   setState(IDX_IDLE);
-  Serial.println("[atom] rec stop");
 }
 static void toggleRec() { if (recording) stopRec(); else startRec(); }
 static void recCmd(int sec) {
@@ -550,10 +566,10 @@ static const int G_MOVE_TAP = 28;     // px: stay within this for a tap / long-p
 static const int G_SWIPE    = 55;     // px: travel at least this for a swipe
 static const unsigned long G_LONG_MS = 650, G_DOUBLE_MS = 300;
 
-static void onGesture(const char *name) { Serial.printf("@@GESTURE %s\n", name); }
+static void onGesture(const char *name) { if (!recording) Serial.printf("@@GESTURE %s\n", name); }
 static void wakeIfDimmed() {
   if (!dimmed) return;
-  dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); Serial.println("@@STATE wake");
+  dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); if (!recording) Serial.println("@@STATE wake");
 }
 static void ackBlink() { if (blinkStage == 0) { blinkStage = 1; blinkT0 = millis(); } }
 static void eyeGlance(int dx, int dy) { gazeTx = dx * 42; gazeTy = dy * 30; nextGazeAt = millis() + 750; ackBlink(); }
@@ -567,7 +583,7 @@ static void fireDoubleTap() {
   if (dimmed) { wakeIfDimmed(); return; }
   onGesture("double-tap");
   micMuted = !micMuted;
-  Serial.printf("[atom] mic %s\n", micMuted ? "muted" : "live");
+  if (!recording) Serial.printf("[atom] mic %s\n", micMuted ? "muted" : "live");
   ackBlink();
 }
 static void fireLongPress() {
@@ -581,7 +597,7 @@ static void fireSwipe(int dx, int dy) {
   if (dx < 0)      { onGesture("swipe-left");  eyeGlance(-1, 0); }
   else if (dx > 0) { onGesture("swipe-right"); eyeGlance(1, 0); }
   else if (dy < 0) { onGesture("swipe-up");    eyeGlance(0, -1); }
-  else             { onGesture("swipe-down"); dimmed = true; gfx->setBrightness(18); Serial.println("@@STATE sleep"); }
+  else             { onGesture("swipe-down"); dimmed = true; gfx->setBrightness(18); if (!recording) Serial.println("@@STATE sleep"); }
 }
 
 static void pollTouch() {
@@ -720,9 +736,6 @@ void setup() {
   touchProbe();
   touchInit();
   imuInit();
-  recCap = (size_t)RATE * REC_MAX_SEC;
-  recBuf = (int16_t *)ps_malloc(recCap * sizeof(int16_t));
-  if (!recBuf) Serial.println("[atom] rec buffer alloc FAILED");
   xTaskCreatePinnedToCore(captureTask, "cap", 4096, nullptr, 1, nullptr, 0);
   Serial.println("[atom] setup done");
   printStates();
@@ -736,14 +749,13 @@ void loop() {
 
   pollSerial();
   pollTouch();
-  pollImu(now);
+  if (!recording) pollImu(now);
   if (recording && recStopAt && now >= recStopAt) stopRec();
-  if (recording && recN >= recCap) stopRec();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
   unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;
   unsigned long p0 = micros();
   if (fullDirty) gfx->draw16bitRGBBitmap(0, 0, fb, W, H);
-  else gfx->draw16bitRGBBitmap(0, EYB0, &fb[EYB0 * W], W, EYB1 - EYB0);
+  else if (curEyb1 > curEyb0) gfx->draw16bitRGBBitmap(0, curEyb0, &fb[curEyb0 * W], W, curEyb1 - curEyb0);
   accP += micros() - p0;
 
   frames++;

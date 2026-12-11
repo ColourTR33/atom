@@ -1,49 +1,50 @@
-"""Host listener / capture tool for the Atom companion over USB serial.
+"""Host listener / capture for the Atom companion (streaming protocol).
 
-Opens the device without resetting it, surfaces the device's gesture and IMU
-events (@@GESTURE / @@IMU) with the action each maps to, and turns a tap-driven
-recording (@@WAV16 header, raw int16 mono 16 kHz payload, @@END trailer) into a
-WAV. With --transcribe it runs the local Whisper STT so you see the actual text;
-with --note it runs the full Meeting_Note pipeline.
+Wire protocol (USB serial now, WiFi later - identical framing):
+  @@WAVSTART <rate>        begin a recording session
+  @@C <nbytes>\\n<bytes>    one chunk of raw mono int16 LE PCM (repeated)
+  @@WAVEND                 end the session
+  @@GESTURE <name> / @@IMU <name>   device events (surfaced + mapped)
+
+The session audio streams continuously, so meeting length is bounded only by
+host disk - not device RAM. A dedicated reader thread bulk-drains the serial so
+the device's TX buffer never overflows (which would desync the framing); the
+audio is written to a growing WAV while a second thread transcribes it in
+rolling windows so a 2-hour meeting is transcribed as it runs. On @@WAVEND the
+transcript is finalised (and, with --note, the Meeting_Note).
 
 Usage:
-  # live: tap the device, speak, tap again -> transcript printed
-  python capture_serial.py --listen --transcribe
-  # host-timed capture + transcript
-  python capture_serial.py --seconds 8 --transcribe
-  # rough speech check without a human (PC speaks while the board records)
-  python capture_serial.py --seconds 8 --speak "The budget review is Tuesday." --transcribe
+  python capture_serial.py --listen --transcribe        # tap device; live transcript
+  python capture_serial.py --seconds 180 --transcribe   # host-timed 3-min capture
+  python capture_serial.py --seconds 6 --speak "hello" --transcribe
 """
 from __future__ import annotations
 
 import argparse
-import array
 import os
 import subprocess
 import sys
+import threading
 import time
 import wave
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+_MODEL = None  # preloaded Whisper model, shared across sessions
+
 GESTURE_ACTION = {
-    "tap": "record start/stop",
-    "double-tap": "mic mute toggle",
-    "long-press": "stop capture",
-    "swipe-left": "previous Nudge",
-    "swipe-right": "next Nudge",
-    "swipe-up": "snooze Nudge",
-    "swipe-down": "dim / sleep",
-    "shake": "dismiss",
+    "tap": "record start/stop", "double-tap": "mic mute toggle",
+    "long-press": "stop capture", "swipe-left": "previous Nudge",
+    "swipe-right": "next Nudge", "swipe-up": "snooze Nudge",
+    "swipe-down": "dim / sleep", "shake": "dismiss",
 }
 IMU_ACTION = {
-    "face-down": "DND on (mic muted)",
-    "face-up": "DND off",
-    "pick-up": "wake",
-    "shake": "dismiss",
+    "face-down": "DND on (mic muted)", "face-up": "DND off",
+    "pick-up": "wake", "shake": "dismiss",
 }
 
 
 def open_port(port: str):
-    import serial  # pyserial (ships with esptool)
+    import serial  # pyserial
     ser = serial.Serial()
     ser.port = port
     ser.baudrate = 115200
@@ -56,16 +57,56 @@ def open_port(port: str):
     return ser
 
 
-def read_line(ser, deadline: float):
-    buf = bytearray()
-    while time.time() < deadline:
-        b = ser.read(1)
-        if not b:
-            continue
-        if b == b"\n":
-            return buf.decode("ascii", "replace").rstrip("\r")
-        buf += b
-    return None
+class SerialReader:
+    """Bulk-drains the serial on its own thread so parsing/transcription never
+    stalls the read (a stalled read overflows the device and desyncs framing)."""
+
+    def __init__(self, ser):
+        self.ser = ser
+        self.buf = bytearray()
+        self.lock = threading.Lock()
+        self.alive = True
+        self.t = threading.Thread(target=self._run, daemon=True)
+        self.t.start()
+
+    def _run(self):
+        while self.alive:
+            try:
+                d = self.ser.read(16384)
+            except Exception:
+                break
+            if d:
+                with self.lock:
+                    self.buf += d
+            else:
+                time.sleep(0.001)
+
+    def read_line(self, deadline: float):
+        while time.time() < deadline:
+            with self.lock:
+                i = self.buf.find(b"\n")
+                if i >= 0:
+                    line = bytes(self.buf[:i])
+                    del self.buf[:i + 1]
+                    return line.decode("ascii", "replace").rstrip("\r")
+            time.sleep(0.001)
+        return None
+
+    def read_exact(self, n: int, deadline: float) -> bytes:
+        while time.time() < deadline:
+            with self.lock:
+                if len(self.buf) >= n:
+                    data = bytes(self.buf[:n])
+                    del self.buf[:n]
+                    return data
+            time.sleep(0.001)
+        with self.lock:
+            data = bytes(self.buf)
+            self.buf.clear()
+        return data  # partial on timeout
+
+    def stop(self):
+        self.alive = False
 
 
 def dispatch_event(line: str) -> None:
@@ -79,82 +120,164 @@ def dispatch_event(line: str) -> None:
         print("  [imu]     %-11s -> %s" % (name, IMU_ACTION.get(name, "?")))
     elif kind == "@@STATE":
         print("  [state]   %s" % name)
-    # Nudge navigation/acknowledge is applied by the service once a live Nudge
-    # queue exists; for now the mapped intent is surfaced here.
 
 
-def read_wav(ser, header: str, deadline: float):
-    parts = header.split()
-    rate, nsamp = int(parts[1]), int(parts[2])
-    need = nsamp * 2
-    data = bytearray()
-    while len(data) < need and time.time() < deadline:
-        chunk = ser.read(need - len(data))
-        if chunk:
-            data += chunk
-    read_line(ser, time.time() + 2)   # trailing blank line
-    read_line(ser, time.time() + 2)   # @@END
-    return rate, bytes(data)
+class Session:
+    """A growing WAV plus a rolling background transcription."""
 
+    def __init__(self, rate, outdir, do_tx, do_note, whisper_model, window_sec):
+        self.rate = rate
+        self.wavpath = os.path.join(outdir, "session.wav")
+        self.txpath = os.path.join(outdir, "session.transcript.txt")
+        self._wav = wave.open(self.wavpath, "wb")
+        self._wav.setnchannels(1)
+        self._wav.setsampwidth(2)
+        self._wav.setframerate(rate)
+        self._pcm = bytearray()
+        self._pcm_base = 0  # sample index of _pcm[0]; transcribed audio is trimmed off
+        self.total_samples = 0
+        self.ended = False
+        self.do_tx = do_tx
+        self.do_note = do_note
+        self.whisper_model = whisper_model or "base.en"
+        self.window = window_sec
+        self.parts = []
+        self._model = _MODEL
+        self._tx_pos = 0
+        self._lock = threading.Lock()
+        self._thr = None
+        if do_tx:
+            self._thr = threading.Thread(target=self._loop, daemon=True)
+            self._thr.start()
+        print("session started (%d Hz) -> %s" % (rate, self.wavpath))
 
-def save_wav(out: str, rate: int, data: bytes):
-    with wave.open(out, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(data)
-    a = array.array("h")
-    a.frombytes(data[: (len(data) // 2) * 2])
-    n = len(a)
-    peak = max((abs(x) for x in a), default=0)
-    rms = (sum(x * x for x in a) / n) ** 0.5 if n else 0.0
-    print("wrote %s: %d samples, %.2fs, rate=%d, peak=%d, rms=%.1f"
-          % (out, n, (n / rate) if rate else 0, rate, peak, rms))
-    return n, peak, rms
+    def add_chunk(self, pcm: bytes):
+        with self._lock:
+            self._wav.writeframes(pcm)
+            self._pcm += pcm
+            self.total_samples += len(pcm) // 2
 
+    def _ensure_model(self):
+        global _MODEL
+        if self._model is None:
+            if _MODEL is None:
+                from faster_whisper import WhisperModel
+                print("  loading Whisper (%s)..." % self.whisper_model)
+                _MODEL = WhisperModel(self.whisper_model, device="cpu", compute_type="int8")
+            self._model = _MODEL
 
-def transcribe_and_print(path: str, make_note: bool) -> None:
-    try:
-        from transcribe import transcribe
-    except Exception as e:  # noqa: BLE001
-        print("  (transcription unavailable: %s)" % e)
-        return
-    print("  transcribing with Whisper (first run loads the model)...")
-    r = transcribe(path)
-    text = r.get("text") or ""
-    print("  ---------------- TRANSCRIPT ----------------")
-    print("  " + (text if text.strip() else "(empty - too quiet or no speech?)"))
-    print("  --------------------------------------------")
-    if make_note and text.strip():
+    def _transcribe(self, a, b) -> str:
+        import numpy as np
+        with self._lock:
+            seg = bytes(self._pcm[(a - self._pcm_base) * 2:(b - self._pcm_base) * 2])
+        audio = np.frombuffer(seg, dtype=np.int16).astype("float32") / 32768.0
+        segments, _ = self._model.transcribe(audio, language="en", vad_filter=False)
+        return " ".join(s.text.strip() for s in segments if s.text.strip())
+
+    def _loop(self):
+        try:
+            self._ensure_model()
+        except Exception as e:  # noqa: BLE001
+            print("  (transcription unavailable: %s)" % e)
+            return
+        win = int(self.window * self.rate)
+        while True:
+            with self._lock:
+                total = self.total_samples
+                ended = self.ended
+            if (total - self._tx_pos >= win) or (ended and total > self._tx_pos):
+                text = self._transcribe(self._tx_pos, total)
+                with self._lock:
+                    del self._pcm[:(total - self._pcm_base) * 2]  # free transcribed audio
+                    self._pcm_base = total
+                self._tx_pos = total
+                if text:
+                    self.parts.append(text)
+                    print("  [transcript+] " + text)
+            if ended and self._tx_pos >= total:
+                break
+            time.sleep(0.4)
+
+    def end(self):
+        self.ended = True
+        if self._thr:
+            self._thr.join(timeout=3600)
+        with self._lock:
+            self._wav.close()
+        transcript = " ".join(self.parts).strip()
+        dur = self.total_samples / self.rate if self.rate else 0
+        print("session ended: %.1fs audio -> %s" % (dur, self.wavpath))
+        if self.do_tx:
+            with open(self.txpath, "w", encoding="utf-8") as f:
+                f.write(transcript + "\n")
+            print("  ================= TRANSCRIPT =================")
+            print("  " + (transcript if transcript else "(no speech detected)"))
+            print("  =============================================")
+            print("  transcript -> " + self.txpath)
+            if self.do_note and transcript:
+                self._note(transcript)
+
+    def _note(self, transcript: str):
         try:
             import json
-            from pipeline import run as pipe_run, to_markdown
-            res = pipe_run(path)
-            jp = os.path.splitext(path)[0] + ".note.json"
+            from notegen import generate_note
+            note = generate_note(transcript)
+            doc = {
+                "audio": os.path.basename(self.wavpath),
+                "durationSec": round(self.total_samples / self.rate, 2),
+                "transcript": transcript, "segments": [],
+                "meta": {"clientSlug": "", "projectorCode": "", "meetingDate": "", "calendarEventId": ""},
+                "note": {
+                    "summary": note.get("summary", ""), "partial": False,
+                    "decisions": [{"text": d, "ts": "0.0"} for d in note.get("decisions", [])],
+                    "actions": [{"text": a.get("text", ""), "ts": "0.0",
+                                 "owner": a.get("owner", ""), "due": a.get("due"), "confirm": True}
+                                for a in note.get("actions", [])],
+                    "freeText": "",
+                },
+            }
+            jp = os.path.join(os.path.dirname(self.wavpath), "session.note.json")
             with open(jp, "w", encoding="utf-8") as f:
-                json.dump(res, f, indent=2)
-            md = to_markdown(jp)
-            if md:
-                print("  ---------------- MEETING NOTE --------------")
-                print(md)
+                json.dump(doc, f, indent=2)
+            r = subprocess.run(["node", os.path.join(HERE, "serialize_note.ts"), jp],
+                               capture_output=True, text=True, timeout=60)
+            if r.returncode == 0:
+                print("  ================= MEETING NOTE ===============")
+                print(r.stdout)
         except Exception as e:  # noqa: BLE001
             print("  (note generation failed: %s)" % e)
 
 
-def do_listen(ser, out: str, do_tx: bool, do_note: bool) -> int:
+def run_session(reader, rate, args) -> None:
+    """Consume one @@WAVSTART..@@WAVEND session, streaming chunks into a Session."""
+    sess = Session(rate, HERE, args.transcribe, args.note, args.whisper, args.window)
+    while True:
+        line = reader.read_line(time.time() + 30)
+        if line is None:                      # device went silent -> close out
+            sess.end()
+            return
+        if line.startswith("@@C "):
+            try:
+                nbytes = int(line.split()[1])
+            except (ValueError, IndexError):  # a stray glitch line; skip it
+                continue
+            sess.add_chunk(reader.read_exact(nbytes, time.time() + 10))
+        elif line.startswith("@@WAVEND"):
+            sess.end()
+            return
+        elif line.startswith("@@"):
+            dispatch_event(line)
+        # any other mid-session line is stray device noise; ignore it
+
+
+def do_listen(reader, args) -> int:
     print("listening - tap the device to start, speak, tap again to stop (Ctrl-C to quit)")
     while True:
-        line = read_line(ser, time.time() + 3600)
+        line = reader.read_line(time.time() + 3600)
         if line is None:
             continue
-        if line.startswith("@@WAV16"):
-            rate, data = read_wav(ser, line, time.time() + 60)
-            if not data:
-                print("  (empty recording)")
-                continue
-            save_wav(out, rate, data)
-            if do_tx:
-                transcribe_and_print(out, do_note)
+        if line.startswith("@@WAVSTART"):
+            run_session(reader, int(line.split()[1]), args)
             print("listening - tap to record again...")
         elif line.startswith("@@"):
             dispatch_event(line)
@@ -162,31 +285,28 @@ def do_listen(ser, out: str, do_tx: bool, do_note: bool) -> int:
             print("  device: " + line)
 
 
-def do_rec(ser, seconds: int, out: str, speak, do_tx: bool, do_note: bool) -> int:
-    ser.write(("rec %d\n" % seconds).encode())
-    ser.flush()
-    if speak:
+def do_rec(reader, ser, args) -> int:
+    if args.speak:
         ps = ("Add-Type -AssemblyName System.Speech;"
               "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-              "$s.Rate=-1;$s.Speak('" + speak.replace("'", " ") + "')")
+              "$s.Rate=-1;$s.Speak('" + args.speak.replace("'", " ") + "')")
         subprocess.Popen(["powershell", "-NoProfile", "-Command", ps],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.time() + seconds + 40
+    ser.write(("rec %d\n" % args.seconds).encode())
+    ser.flush()
+    deadline = time.time() + args.seconds + 60
     while time.time() < deadline:
-        line = read_line(ser, deadline)
+        line = reader.read_line(deadline)
         if line is None:
             break
-        if line.startswith("@@WAV16"):
-            rate, data = read_wav(ser, line, deadline)
-            save_wav(out, rate, data)
-            if do_tx:
-                transcribe_and_print(out, do_note)
+        if line.startswith("@@WAVSTART"):
+            run_session(reader, int(line.split()[1]), args)
             return 0
         if line.startswith("@@"):
             dispatch_event(line)
         elif line.strip():
             print("  device: " + line)
-    print("ERROR: no @@WAV16 recording received", file=sys.stderr)
+    print("ERROR: no @@WAVSTART received", file=sys.stderr)
     return 2
 
 
@@ -194,19 +314,26 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Atom companion host listener / capture")
     ap.add_argument("--port", default="COM3")
     ap.add_argument("--seconds", type=int, default=8)
-    ap.add_argument("--out", default="capture.wav")
-    ap.add_argument("--speak", default=None, help="speak this text on the PC during a timed capture")
-    ap.add_argument("--listen", action="store_true", help="wait for tap-driven recordings on the device")
-    ap.add_argument("--transcribe", action="store_true", help="run Whisper STT on each capture and print the text")
-    ap.add_argument("--note", action="store_true", help="also run the full Meeting_Note pipeline")
+    ap.add_argument("--speak", default=None, help="speak this on the PC during a timed capture")
+    ap.add_argument("--listen", action="store_true", help="wait for tap-driven recordings")
+    ap.add_argument("--transcribe", action="store_true", help="rolling Whisper transcription")
+    ap.add_argument("--note", action="store_true", help="also generate the Meeting_Note at the end")
+    ap.add_argument("--whisper", default=None, help="Whisper model (default base.en)")
+    ap.add_argument("--window", type=float, default=60.0, help="transcription window seconds")
     args = ap.parse_args()
 
+    if args.transcribe:
+        global _MODEL
+        from faster_whisper import WhisperModel
+        print("preloading Whisper (%s)..." % (args.whisper or "base.en"))
+        _MODEL = WhisperModel(args.whisper or "base.en", device="cpu", compute_type="int8")
+
     ser = open_port(args.port)
+    reader = SerialReader(ser)
     try:
-        if args.listen:
-            return do_listen(ser, args.out, args.transcribe, args.note)
-        return do_rec(ser, args.seconds, args.out, args.speak, args.transcribe, args.note)
+        return do_listen(reader, args) if args.listen else do_rec(reader, ser, args)
     finally:
+        reader.stop()
         ser.close()
 
 
