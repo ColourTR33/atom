@@ -249,19 +249,30 @@ class Session:
 
 
 def run_session(reader, rate, args) -> None:
-    """Consume one @@WAVSTART..@@WAVEND session, streaming chunks into a Session."""
+    """Consume one @@WAVSTART..@@WAVEND session, streaming chunks into a Session.
+    Finalises on @@WAVEND, or if the chunk stream stalls (a dropped @@WAVEND) so a
+    long meeting can never hang waiting on a stop marker that never arrives."""
     sess = Session(rate, HERE, args.transcribe, args.note, args.whisper, args.window)
+    got = 0
+    last_chunk = time.time()
     while True:
-        line = reader.read_line(time.time() + 30)
-        if line is None:                      # device went silent -> close out
+        line = reader.read_line(time.time() + 1.0)
+        if got and time.time() - last_chunk > 3.0:   # stream stalled -> assume stopped
             sess.end()
             return
+        if line is None:
+            if got:                                   # had audio, now fully silent
+                sess.end()
+                return
+            continue                                  # not started yet; keep waiting
         if line.startswith("@@C "):
             try:
                 nbytes = int(line.split()[1])
-            except (ValueError, IndexError):  # a stray glitch line; skip it
+            except (ValueError, IndexError):          # a stray glitch line; skip it
                 continue
             sess.add_chunk(reader.read_exact(nbytes, time.time() + 10))
+            got += 1
+            last_chunk = time.time()
         elif line.startswith("@@WAVEND"):
             sess.end()
             return

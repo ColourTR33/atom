@@ -488,7 +488,15 @@ static void captureTask(void *) {
         for (int i = 0; i < fr; i++) mono[i] = micMuted ? 0 : stereo[i * 2];
         if (fr > 0) streamChunk((const uint8_t *)mono, (size_t)fr * 2);
       } else vTaskDelay(1);
-    } else { streaming = false; vTaskDelay(5); }   // released: stopRec may now write @@WAVEND
+    } else {
+      if (streaming) {                 // just stopped: close the stream from THIS core so
+        Serial.flush();                // @@WAVEND can never interleave with an in-flight chunk
+        Serial.println("@@WAVEND");
+        Serial.flush();
+        streaming = false;
+      }
+      vTaskDelay(5);
+    }
   }
 }
 static void startRec() {
@@ -501,15 +509,8 @@ static void startRec() {
 }
 static void stopRec() {
   if (!recording) return;
-  recording = false; recStopAt = 0;
-  // Hand off the shared serial cleanly: wait for captureTask (core 0) to finish
-  // its in-flight chunk and release the stream before core 1 writes @@WAVEND.
-  // Otherwise the two cores' writes interleave and desync the host framing.
-  for (int i = 0; i < 2000 && streaming; i++) delay(1);
-  Serial.flush();
-  Serial.println("@@WAVEND");
-  Serial.flush();
-  setState(IDX_IDLE);
+  recording = false; recStopAt = 0;   // captureTask (core 0) emits @@WAVEND as it exits the
+  setState(IDX_IDLE);                  // stream, so the wire is only ever written by one core
 }
 static void toggleRec() { if (recording) stopRec(); else startRec(); }
 static void recCmd(int sec) {
@@ -566,7 +567,7 @@ static const int G_MOVE_TAP = 28;     // px: stay within this for a tap / long-p
 static const int G_SWIPE    = 55;     // px: travel at least this for a swipe
 static const unsigned long G_LONG_MS = 650, G_DOUBLE_MS = 300;
 
-static void onGesture(const char *name) { if (!recording) Serial.printf("@@GESTURE %s\n", name); }
+static void onGesture(const char *name) { if (!recording && !streaming) Serial.printf("@@GESTURE %s\n", name); }
 static void wakeIfDimmed() {
   if (!dimmed) return;
   dimmed = false; gfx->setBrightness(255); setState(IDX_IDLE); if (!recording) Serial.println("@@STATE wake");
@@ -749,7 +750,7 @@ void loop() {
 
   pollSerial();
   pollTouch();
-  if (!recording) pollImu(now);
+  if (!recording && !streaming) pollImu(now);
   if (recording && recStopAt && now >= recStopAt) stopRec();
   updateBlink(now); updateGaze(now); updateAuto(now); updateAnim(dt);
   unsigned long r0 = micros(); renderFrame(); accR += micros() - r0;
