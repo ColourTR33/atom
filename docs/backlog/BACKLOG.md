@@ -48,12 +48,12 @@ Statuses: `todo`, `doing`, `blocked`, `needs-decision`, `done`.
 | TAP-1 | Tap-to-record + mic folded into the face firmware | done | `firmware/device`. CST816 tap toggles recording (XCA9554 reset), ES8311 mic streams to the host on the second core while the face renders; serial `rec`/`rec <n>` + `capture_serial.py --listen`. QMI8658 IMU seen at 0x6B for motion next. |
 | GEST-1 | Companion touch + IMU gestures | done | `firmware/device`. CST816 tap / double-tap (mic mute) / long-press (stop) / four-way swipe, and QMI8658 shake (dismiss) / face-down (DND mute) / tilt-lean / pick-up (wake). Each emits `@@GESTURE` or `@@IMU` for the host; also the TAP-1 hardware bring-up (USB-CDC TX timeout, touch 0xFA init, default QSPI speed, visible state colour). Verified on hardware. |
 | STREAM-1 | Continuous chunked meeting capture + rolling host transcription | done | `firmware/device` + `local-ai/capture_serial.py`. Device streams the mic continuously (`@@WAVSTART`/`@@C`/`@@WAVEND`), no length cap, so a meeting is bounded by host disk not device RAM; a two-core serial handshake removes the stop-boundary desync. Host assembles a growing WAV and transcribes rolling windows live, trimming transcribed audio to bound RAM. Idle face eases into the lower-left corner-peek. Verified: clean 12 s stream, no desync. |
+| WIFI-1 | Wireless audio transport: device Wi-Fi + TCP server + mDNS `atom.local`; host `--wifi` socket | done | `firmware/device` + `local-ai/capture_serial.py`. Same `@@WAVSTART`/`@@C`/`@@WAVEND` framing over TCP; the `out` sink is USB serial or the connected client, so USB keeps working. Non-blocking connect (`begin()` once + auto-reconnect), optional `ATOM_TOKEN`; creds in gitignored `src/wifi_config.h`. Serial `ip`/`scan` diagnostics. Verified end to end on hardware: connect, stream, transcribe, clean stop over WiFi. |
 
-## Remaining — companion transport (buildable now)
+## Remaining — companion transport
 
 | ID | Item | Status | Effort | Value | Notes |
 |----|------|--------|--------|-------|-------|
-| WIFI-1 | Wireless audio transport: device Wi-Fi + TCP server + mDNS `atom.local`, host swaps serial to socket | doing | M | High | Same `@@WAVSTART`/`@@C`/`@@WAVEND` framing over TCP; the `out` sink is USB serial or the connected client, so USB still works. Creds via a gitignored `firmware/device/src/wifi_config.h` (committed `.example`); optional `ATOM_TOKEN`. Code landed + USB-validated; pending first wireless test with real creds. |
 | BLE-1 | BLE bridge to iPhone: on-device Opus encode + BLE GATT audio stream + a native iOS (Core Bluetooth) app; phone pushes Nudges back to the face | needs-decision | XL | Med | The pocket/wearable path. ESP32-S3 is BLE-only (no BT Classic; iPhone needs BLE or MFi regardless); raw PCM will not fit BLE, so Opus (~16-32 kbps) is required. Aligns with the spec's BLE bridge (SPIKE-C, SLICE-7/12). Largest cost is the new iOS app. |
 
 ## Remaining — product build (best value-to-effort first)

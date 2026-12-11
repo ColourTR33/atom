@@ -404,6 +404,17 @@ static void handleSerialLine(char *line) {
     else Serial.println("[atom] wifi: not connected (USB only)");
     return;
   }
+  if (!strcmp(line, "scan")) {                         // diagnostic: list visible 2.4GHz APs
+    WiFi.disconnect();                                 // stop the connect attempt so the scan can run
+    delay(80);
+    int n = WiFi.scanNetworks();
+    Serial.printf("[atom] scan: %d networks (2.4GHz only)\n", n);
+    for (int i = 0; i < n; i++)
+      Serial.printf("[atom]   %-28s ch%-3d %ddBm\n", WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i));
+    WiFi.scanDelete();
+    WiFi.begin(WIFI_SSID, WIFI_PASS);                  // resume connecting
+    return;
+  }
   if (!strcmp(line, "demo on"))  { demoActive = true;  nextAutoAt = millis() + 800; Serial.println("[atom] demo on"); return; }
   if (!strcmp(line, "demo off")) { demoActive = false; Serial.println("[atom] demo off"); return; }
   if (!strcmp(line, "acc")) { accDbg = !accDbg; Serial.printf("[atom] acc stream %s\n", accDbg ? "on" : "off"); return; }
@@ -463,9 +474,24 @@ static bool serverUp = false, netAuthed = false;
 // Non-blocking WiFi bring-up: never blocks the render loop. Starts the TCP
 // server + mDNS (atom.local) once connected, and retries if the link drops.
 static void wifiTick(unsigned long now) {
-  static unsigned long nextTry = 0;
+  static bool begun = false;
   static bool announced = false;
+  static unsigned long retryAt = 0;
   if (WIFI_SSID[0] == 0) return;                       // no creds -> USB only
+  if (!begun) {                                        // begin() exactly once; re-calling it
+    begun = true;                                      // mid-attempt throws ESP_ERR_WIFI_STATE
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.onEvent([](arduino_event_id_t ev, arduino_event_info_t info) {
+      if (ev == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)   // reason 15=bad password, 201=AP not found (e.g. 5GHz)
+        Serial.printf("[atom] wifi disconnected reason=%d\n", info.wifi_sta_disconnected.reason);
+    });
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    retryAt = now + 20000;
+    Serial.printf("[atom] wifi connecting to %s...\n", WIFI_SSID);
+    return;
+  }
   if (WiFi.status() == WL_CONNECTED) {
     if (!serverUp) {
       atomServer.begin(); atomServer.setNoDelay(true);
@@ -477,13 +503,15 @@ static void wifiTick(unsigned long now) {
       Serial.printf("[atom] wifi up: ip %s  tcp atom.local:%d\n",
                     WiFi.localIP().toString().c_str(), ATOM_TCP_PORT);
     }
+    retryAt = 0;
     return;
   }
   serverUp = false; announced = false;
-  if (now >= nextTry) {
-    nextTry = now + 8000;
-    WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASS);
-    Serial.printf("[atom] wifi connecting to %s...\n", WIFI_SSID);
+  if (retryAt && now >= retryAt) {                     // clean retry only, never mid-attempt
+    retryAt = now + 20000;
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    Serial.println("[atom] wifi still trying...");
   }
 }
 
